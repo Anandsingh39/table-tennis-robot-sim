@@ -1,0 +1,17 @@
+# High-quality adaptive self-play run (3 data rounds, 3 PPO seeds per round).
+# Only collection / model / PPO budget settings change; none of them enter the controller signature,
+# so data and models stay compatible with config/selfplay_adaptive.yaml.
+extends: selfplay_adaptive.yaml
+
+collect:
+  workers: 22                     # of 24 cores (all CPU work is collection during this phase)
+  shard_points: 110               # 5 full waves of 22 workers per shard: less idle time waiting for the slowest point
+
+model:
+  members: 8                      # [assumed] larger ensemble (r1: 5) -> steadier disagreement for the uncertainty penalty
+
+ppo:
+  iterations: 4000                # r1: 2000 (win rates plateaued ~1000); the best checkpoint is selected in full MuJoCo
+  full_eval_every: 500            # [compute budget] 8 full-simulator checkpoints per run (selection, not final scores)
+  full_eval_points: 10            # [validation budget] per opponent (r1 recipe: 6)
+  full_eval_workers: 6            # [compute budget] 3 seeds x 6 workers = 18 cores while PPO trains on the GPU
