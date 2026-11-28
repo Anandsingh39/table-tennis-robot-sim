@@ -35,6 +35,23 @@ rally:
   plan_horizon: 0.40              # s [assumed] start the swing when the predicted impact is this close (MPC solves the whole stroke)
   predictor_horizon: 3.0          # s [assumed]
   return_time: 0.50               # s [assumed] follow-through end -> ready pose
+  adaptation:
+    enabled: false               # [ablation] opt in with rally_adaptive.yaml; legacy settings remain available
+    contact_search: true         # [proposed] try other contact planes only after the normal MPC attempt fails
+    contact_offsets: [0.04, -0.04] # m [proposed] offsets along the hitter's forward axis; mirrored for B
+    max_extra_solves: 2           # [compute budget] additional HARD MPC attempts per planning update
+    try_cooperative_fallback: true # [proposed] also consider a feasible cooperative shot when a strategy shot fails
+    interrupt_recovery: true     # [proposed] allow an incoming ball to interrupt RETURN after a new plan is accepted
+    recovery_in_mpc: true        # [proposed] use the strategy's recovery target in the MPC's terminal cost
+    screen:
+      min_time: 0.06             # s [proposed] minimum planning lead time for extra candidate contacts
+      position_scale: 0.01       # m [heuristic] normalization for local IK ranking, not an impact tolerance
+      normal_scale_deg: 3.0      # deg [heuristic] normal-error normalization for ranking
+      velocity_scale: 0.20       # m/s [heuristic] velocity-residual normalization
+      posture_weight: 0.001     # [heuristic] weak IK posture prior
+      motion_weight: 0.1         # [heuristic] normalized travel/acceleration ranking weight
+      ik_max_evaluations: 20     # [compute budget] cheap screening before the constrained MPC
+      ik_tolerance: 1.0e-4       # [numerical] screening IK termination tolerance
   fall_margin: 0.10               # m [assumed] ball centre this far below the table top = episode over
   max_episode_time: 4.0           # s [assumed]
 

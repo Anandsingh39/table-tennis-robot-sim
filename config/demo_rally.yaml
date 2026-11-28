@@ -1,0 +1,6 @@
+# Short demonstration only; use rally2.yaml or rally_rail.yaml for full experiments.
+extends: rally2.yaml
+e2:
+  rallies: 1                     # [demo budget] one seeded trial, not a statistical performance claim
+  max_hits: 6                    # [demo budget] show each robot returning the ball three times
+  workers: 1                     # [demo budget] avoid launching a CPU-sized process pool on a laptop

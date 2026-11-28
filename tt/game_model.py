@@ -5,8 +5,9 @@ Trained on real transitions from the full MuJoCo + MPC rally (tt.selfplay_data).
 Output per ensemble member:
     logits of the decider's stroke outcome (continue / lose / opp_fault), and a diagonal Gaussian over the
     opponent's next observation o' (used when the outcome is "continue").
-An ensemble of independently initialised members, each trained on a bootstrap resample, is used so that the
-policy cannot exploit one network's errors (a random member is drawn per stroke, as in model-based RL / MBPO).
+The observation has 7 legacy features or 25 motion-aware features. An ensemble
+represents some model uncertainty; it does not guarantee that a policy cannot
+exploit shared prediction errors. Full MuJoCo validation remains necessary.
 """
 
 from __future__ import annotations
@@ -17,11 +18,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from tt.selfplay_data import N_ACT, N_OBS
-
-N_IN = N_OBS + N_ACT + 1
-N_OUT = 3 + 2 * N_OBS
-
+from tt.selfplay_data import N_ACT
 
 class EnsembleLinear(nn.Module):
     """E independent linear layers applied to E batches at once: [E, B, i] -> [E, B, o]."""
@@ -42,12 +39,13 @@ class GameModel(nn.Module):
     def __init__(self, n_members: int, hidden: int, layers: int, act_lo, act_hi, obs_mean, obs_std, r_scale: float,
                  obs_lo=None, obs_hi=None):
         super().__init__()
-        dims = [N_IN] + [hidden] * layers
+        self.n_obs = int(np.asarray(obs_mean).size)
+        dims = [self.n_obs + N_ACT + 1] + [hidden] * layers
         self.layers = nn.ModuleList([EnsembleLinear(n_members, a, b) for a, b in zip(dims[:-1], dims[1:])])
-        self.head = EnsembleLinear(n_members, hidden, N_OUT)
+        self.head = EnsembleLinear(n_members, hidden, 3 + 2 * self.n_obs)
         self.n_members = n_members
-        obs_lo = np.full(N_OBS, -np.inf) if obs_lo is None else obs_lo      # range of the recorded observations:
-        obs_hi = np.full(N_OBS, np.inf) if obs_hi is None else obs_hi       # simulated ones are clamped to it
+        obs_lo = np.full(self.n_obs, -np.inf) if obs_lo is None else obs_lo
+        obs_hi = np.full(self.n_obs, np.inf) if obs_hi is None else obs_hi
         for name, v in (("act_lo", act_lo), ("act_hi", act_hi), ("obs_mean", obs_mean), ("obs_std", obs_std),
                         ("obs_lo", obs_lo), ("obs_hi", obs_hi)):
             self.register_buffer(name, torch.as_tensor(np.asarray(v), dtype=torch.float32))
@@ -61,13 +59,13 @@ class GameModel(nn.Module):
         return torch.cat([o, a, (r_recv / self.r_scale).unsqueeze(-1)], dim=-1)
 
     def forward(self, x):
-        """x [B, N_IN] (same for all members) or [E, B, N_IN] -> logits [E, B, 3], mean [E, B, 7], log_std [E, B, 7]
+        """x [B, n_obs+5] or [E, B, n_obs+5] -> logits [E, B, 3], mean/log_std [E, B, n_obs]
         (mean and log_std of the NORMALISED next observation)."""
         h = x if x.dim() == 3 else x.unsqueeze(0).expand(self.n_members, -1, -1)
         for layer in self.layers:
             h = nn.functional.silu(layer(h))
         out = self.head(h)
-        logits, mean, log_std = out[..., :3], out[..., 3:3 + N_OBS], out[..., 3 + N_OBS:]
+        logits, mean, log_std = out[..., :3], out[..., 3:3 + self.n_obs], out[..., 3 + self.n_obs:]
         return logits, mean, log_std.clamp(-6.0, 2.0)
 
     @torch.no_grad()

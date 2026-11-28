@@ -70,3 +70,5 @@ class PaddleFK:
         self.pos = ca.Function("paddle_pos", [q], [p_site])
         self.rot = ca.Function("paddle_rot", [q], [R_site])
         self.vel = ca.Function("paddle_vel", [q, qd], [ca.jacobian(p_site, q) @ qd])
+        self.jac_pos = ca.Function("paddle_jac_pos", [q], [ca.jacobian(p_site, q)])
+        self.jac_normal = ca.Function("paddle_jac_normal", [q], [ca.jacobian(R_site[:, 2], q)])

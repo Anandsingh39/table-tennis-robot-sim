@@ -21,6 +21,13 @@ N_OBS = 7
 N_ACT = 3
 
 
+def observation_size(cfg: dict) -> int:
+    version = cfg.get("strategy", {}).get("observation_version", 1)
+    if version not in (1, 2):
+        raise ValueError("strategy.observation_version must be 1 (legacy) or 2 (motion-aware)")
+    return 7 if version == 1 else 25
+
+
 def action_bounds(cfg: dict) -> tuple[np.ndarray, np.ndarray]:
     sc = cfg["strategy"]
     lo = np.array([-sc["y_max"], sc["z_range"][0], sc["d_range"][0]])
@@ -31,7 +38,7 @@ def action_bounds(cfg: dict) -> tuple[np.ndarray, np.ndarray]:
 def features(pred, sign: float, cfg: dict, ctx: dict) -> np.ndarray:
     """Observation in the hitter's frame (see module docstring), roughly normalised to O(1)."""
     z_hit = cfg["hit"]["center"][2]
-    return np.array([
+    base = np.array([
         sign * pred.pos[1] / 0.5,
         (pred.pos[2] - z_hit) / 0.1,
         sign * pred.vel[0] / 4.0,
@@ -40,6 +47,20 @@ def features(pred, sign: float, cfg: dict, ctx: dict) -> np.ndarray:
         ctx["own_rail"] / 0.5,
         -ctx["opp_rail"] / 0.5,           # opponent's rail coordinate expressed in the hitter's lateral axis
     ])
+    if observation_size(cfg) == 7:
+        return base
+    q = np.asarray(ctx.get("own_q_normalized"), float)
+    qd = np.asarray(ctx.get("own_qd_normalized"), float)
+    if q.shape != (7,) or qd.shape != (7,):
+        raise ValueError("Motion-aware observations require seven measured arm positions and velocities")
+    scales = cfg["strategy"]["observation_scales"]
+    out = np.r_[base, pred.t_rel / scales["time"], q, qd,
+                ctx["own_rail_velocity"] / scales["rail_velocity"],
+                -ctx["opp_rail_velocity"] / scales["rail_velocity"],
+                ctx.get("recovery_remaining", 0.0) / scales["time"]]
+    if not np.isfinite(out).all():
+        raise ValueError("Strategy observations must be finite")
+    return out
 
 
 @dataclass
@@ -50,7 +71,8 @@ class LinearPolicy:
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
         W = self.theta.reshape(N_ACT, N_OBS + 1)
-        u = np.tanh(W[:, :N_OBS] @ obs + W[:, N_OBS])
+        # The first seven features retain their meaning for the original CEM baseline.
+        u = np.tanh(W[:, :N_OBS] @ np.asarray(obs)[:N_OBS] + W[:, N_OBS])
         return self.lo + (self.hi - self.lo) * (u + 1.0) / 2.0
 
 
@@ -124,9 +146,12 @@ def play_point(cfg: dict, seed: int, pol_a, pol_b, max_hits: int) -> dict:
     else:
         winner = None
     return dict(seed=seed, winner=winner, fault=r.fault, by=r.fault_by, hits=len(r.hits),
+                controller_stats=r.controller_stats,
                 fallbacks={k: v for k, v in (r.fallbacks or {}).items()},
                 solve_logs={k: v for k, v in (r.solve_logs or {}).items()},
                 decisions={k: [dict(t=float(x["t"]), obs=x["obs"].tolist(), act=x["act"].tolist(),
+                                    executed_act=None if x.get("executed_act") is None else x["executed_act"].tolist(),
+                                    adjustment_reason=x.get("adjustment_reason"),
                                     fallback=bool(x["fallback"])) for x in v] for k, v in (r.decisions or {}).items()},
                 hit_log=[(who, float(ev.t)) for who, ev in r.hits],
                 rail_ready=float(r.logs["q_A"][0, 0]) if r.logs["q_A"].shape[1] > 7 else 0.0)

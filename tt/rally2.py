@@ -14,7 +14,8 @@ Rules tracked (true contact events, used only for scoring and turn-taking):
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+import time
 
 import mujoco
 import numpy as np
@@ -26,150 +27,12 @@ from tt.kinematics import paddle_pose
 from tt.launcher import Launcher
 from tt.log_utils import Logger
 from tt.model import SceneIds, scene_ids
-from tt.mpc import SwingMPC, SwingPlan
-from tt.planner import JointTrajectory, Quintic
 from tt.predictor import BallPredictor
-from tt.rally import adopt_plan, nominal_geometry
+from tt.rally import nominal_geometry
+from tt.rally_player import RallyPlayer, Shot
 from tt.render import simulate
 from tt.shot import CoopShot
 from tt.sim import make_sim
-
-
-@dataclass
-class Shot:
-    player: str
-    t_plan: float
-    t_hit: float
-    c_star: np.ndarray
-    n: np.ndarray
-    speed: float
-    v_out: np.ndarray
-    bounce_dist: float
-    tilt_off_deg: float
-    spin_cmd: float = 0.0
-    spin_out: np.ndarray | None = None
-    v_paddle: np.ndarray | None = None
-
-
-@dataclass
-class RallyPlayer:
-    name: str
-    sign: float                   # +1 near end (hits toward +x), -1 far end
-    m: mujoco.MjModel
-    ids: SceneIds
-    q_ready: np.ndarray
-    cfg: dict
-    params: AeroParams
-    predictor: BallPredictor
-    table: object
-    x_plane: float                # own hitting plane (ball-centre x at impact)
-    coop: CoopShot
-    h: float
-    rng: np.random.Generator
-    strategy: object = None       # optional shot strategy: callable(obs) -> (y_h, z_c, d_b) in the hitter's frame (RL)
-    state: str = "WAIT"
-    plan: SwingPlan | None = None
-    shots: list[Shot] = field(default_factory=list)
-    solve_times: list[float] = field(default_factory=list)
-    solve_log: list[tuple] = field(default_factory=list)     # (success, best_effort, adopted, status, impact_err) per solve
-
-    def __post_init__(self):
-        self.mpc = SwingMPC(self.m, self.ids, self.cfg, self.q_ready)
-        q, z = self.q_ready, np.zeros_like(self.q_ready)
-        self.traj = JointTrajectory([Quintic.fit(0.0, 1.0, q, z, z, q, z, z)])
-        self.t_hit, self.next_solve, self.y_target, self.spin_cmd = np.inf, -np.inf, 0.0, 0.0
-        self.z_target, self.d_choice = None, None
-        self.ctx = {"own_rail": 0.0, "opp_rail": 0.0}
-        self.decisions: list = []              # dict(t, obs, act, fallback) per stroke when a strategy is used
-        self.pending = None                    # this ball's decision (or "fallback"); cleared after the stroke
-        self.fallbacks = 0                     # chosen shots that could not be made (cooperative shot used)
-        self.spin_downgrades = 0               # spin shots played flat because the spin was out of reach
-        self.recover = None                    # strategy's rail recovery target (own joint coordinate); None = ready pose
-
-    def desired(self, t: float):
-        return self.plan(t) if self.state == "SWING" else self.traj(t)
-
-    def recovery_pose(self) -> np.ndarray:
-        """Pose to return to after a stroke: the ready pose, with the rail at the strategy's recovery target if any."""
-        q = self.q_ready.copy()
-        if self.recover is not None and self.cfg["robot"].get("rail", {}).get("enabled", False):
-            margin = self.cfg["mpc"]["joint_margin"]
-            q[0] = np.clip(self.recover, self.ids.q_lo[0] + margin, self.ids.q_hi[0] - margin)
-        return q
-
-    def tick(self, t, pos, vel, spin, my_turn: bool, bounced: bool) -> None:
-        rc, mc = self.cfg["rally"], self.cfg["mpc"]
-        if self.state == "SWING" and t >= self.plan.t_end:
-            self.pending = None                   # stroke finished: the next ball gets a new decision
-            q_end, z = self.plan.q[-1], np.zeros_like(self.q_ready)
-            self.traj = JointTrajectory([Quintic.fit(t, rc["return_time"], q_end, z, z, self.recovery_pose(), z, z)])
-            self.state = "RETURN"
-        if self.state == "RETURN" and t >= self.traj.t_end:
-            self.state = "WAIT"
-        if self.state == "RETURN" or (self.state == "WAIT" and not my_turn):
-            return
-        if self.state == "SWING" and (t >= self.t_hit - mc["freeze_time"] or t < self.next_solve):
-            return
-        pred = self.predictor.plane_crossing(pos, vel, spin, 0, self.x_plane, -self.sign, self.table,
-                                             require_bounce=True, already_bounced=bounced)
-        if pred is None or (self.state == "WAIT" and pred.t_rel > rc["plan_horizon"]):
-            return
-        replan = self.state == "SWING"
-        cc = self.cfg["coop"]
-        if not replan:
-            self.coop.new_stroke()
-            self.y_target = self.rng.uniform(*cc.get("target_y_range", [0.0, 0.0]))
-            self.z_target, self.d_choice = None, None
-            if self.strategy is not None:
-                if self.pending is None:          # the strategy decides ONCE per incoming ball
-                    from tt.strategy import features
-                    obs = features(pred, self.sign, self.cfg, self.ctx)
-                    act = np.asarray(self.strategy(obs), float)
-                    y_h, z_c, d_b = act[:3]
-                    self.recover = float(act[3]) if len(act) > 3 else None
-                    self.pending = (self.sign * y_h, z_c, d_b)
-                    self.decisions.append(dict(t=t, obs=obs, act=act, fallback=False))
-                if self.pending != "fallback":
-                    self.y_target, self.z_target, self.d_choice = self.pending
-            spins = cc.get("spin_choices", [0.0])
-            if len(spins) > 1:            # draw only when there is a choice (keeps older configs' random streams)
-                self.spin_cmd = float(spins[self.rng.integers(len(spins))])
-            else:
-                self.spin_cmd = float(spins[0])
-        w_in = pred.spin if pred.spin is not None else spin
-        cp = self.coop.plan(pred.pos, pred.vel, y_c=self.y_target, replan=replan, w_in=w_in, spin_cmd=self.spin_cmd,
-                            z_c=self.z_target, dists=None if self.d_choice is None else [self.d_choice])
-        if cp is None and not replan and self.strategy is not None and self.pending != "fallback":
-            # the chosen shot cannot be made: fall back to the safe cooperative shot for this ball
-            self.pending, self.fallbacks = "fallback", self.fallbacks + 1
-            self.decisions[-1]["fallback"] = True
-            self.y_target, self.z_target, self.d_choice = 0.0, None, None
-            self.coop.new_stroke()
-            cp = self.coop.plan(pred.pos, pred.vel, y_c=0.0, w_in=w_in, spin_cmd=self.spin_cmd)
-        if (cp is not None and not replan and self.spin_cmd != 0.0 and
-                (cp.tilt_deg > self.coop.max_tilt or np.linalg.norm(cp.v_paddle) > cc.get("max_paddle_speed", np.inf))):
-            # reachable-spin gate: this spin needs a paddle angle / speed outside the arm's comfortable range -> play flat
-            self.spin_cmd, self.spin_downgrades = 0.0, self.spin_downgrades + 1
-            self.coop.new_stroke()
-            cp = self.coop.plan(pred.pos, pred.vel, y_c=self.y_target, w_in=w_in, spin_cmd=0.0,
-                                z_c=self.z_target, dists=None if self.d_choice is None else [self.d_choice])
-        if cp is None:
-            return
-        c_star = pred.pos - self.h * cp.n
-        q0, qd0, _ = self.desired(t)
-        plan = self.mpc.solve(t, q0, qd0, t + pred.t_rel, c_star, cp.n, cp.speed, cp.v_paddle)
-        adopt = adopt_plan(plan, self.plan if self.state == "SWING" else None)
-        self.solve_times.append(plan.solve_time)
-        self.solve_log.append((plan.success, plan.best_effort, adopt, plan.status, plan.impact_err))
-        self.next_solve = t + mc["period"]
-        if adopt:
-            self.plan, self.t_hit, self.state = plan, plan.t_hit, "SWING"
-            rec = Shot(self.name, t, plan.t_hit, c_star, cp.n, cp.speed, cp.v_out, cp.bounce_dist, cp.tilt_deg,
-                       cp.spin_cmd, cp.spin, cp.v_paddle)
-            if replan and self.shots and self.shots[-1].t_hit > t - 1.0:
-                self.shots[-1] = rec
-            else:
-                self.shots.append(rec)
 
 
 @dataclass
@@ -189,13 +52,19 @@ class RallyRun:
     fallbacks: dict | None = None
     spin_downgrades: dict | None = None
     solve_logs: dict | None = None    # player -> [(success, best_effort, adopted, status, impact_err)] per MPC solve
+    planning_times: list | None = None  # (simulation time, wall seconds) for both players' planning tick
+    controller_stats: dict | None = None
 
 
 def run_rally(cfg: dict, seed: int, max_hits: int | None = None, video=None, viewer=False, slowmo=1.0,
-              strategies: dict | None = None) -> RallyRun:
+              strategies: dict | None = None, snapshot=None) -> RallyRun:
     """strategies: optional {"A": callable, "B": callable} shot strategies (tt.strategy); None = config default."""
     rc, jc, cc = cfg["rally"], cfg["juggle"], cfg["control"]
-    max_hits = max_hits or cfg["e2"]["max_hits"]
+    max_hits = cfg["e2"]["max_hits"] if max_hits is None else max_hits
+    if not isinstance(max_hits, (int, np.integer)) or isinstance(max_hits, bool) or max_hits <= 0:
+        raise ValueError("max_hits must be a positive integer")
+    if not cfg.get("opponent", {}).get("enabled", False):
+        raise ValueError("Two-robot rallies require opponent.enabled: true (use config/rally2.yaml)")
     sim = make_sim(cfg)
     m, d = sim.m, sim.d
     ids_a, ids_b = sim.ids, scene_ids(m, cfg, cfg["opponent"]["prefix"])
@@ -233,9 +102,13 @@ def run_rally(cfg: dict, seed: int, max_hits: int | None = None, video=None, vie
     serve = Launcher(cfg, pred, table, x_plane_a).sample(np.random.default_rng(seed))
     aero.set_ball_state(m, d, serve.pos, serve.vel)
     mujoco.mj_forward(m, d)
+    if snapshot is not None:
+        from tt.render import snapshot as save_snapshot
+        save_snapshot(m, d, cfg, snapshot)
 
     log = Logger()
     hits, bounces = [], []
+    planning_times = []
     st = {"receiver": "A", "hitter": "B", "rx_bounces": 0, "fault": None, "by": None, "next_tick": 0.0,
           "prev_x": serve.pos[0], "prev_z": serve.pos[2], "end_t": None}
     code = {"WAIT": 0, "SWING": 1, "RETURN": 2}
@@ -247,23 +120,40 @@ def run_rally(cfg: dict, seed: int, max_hits: int | None = None, video=None, vie
         t = d.time
         p, v, w = aero.ball_state(d)
         if t + 1e-9 >= st["next_tick"]:
+            planning_start = time.perf_counter()
             if rail:
                 qa, qb = d.qpos[ids_a.arm_qpos[0]], d.qpos[ids_b.arm_qpos[0]]
                 players["A"].ctx = {"own_rail": qa, "opp_rail": qb}
                 players["B"].ctx = {"own_rail": qb, "opp_rail": qa}
             for name, pl in players.items():
+                other = players["B" if name == "A" else "A"]
+                arm = slice(1, None) if rail else slice(None)
+                pl.ctx.update(
+                    own_q_normalized=(d.qpos[pl.ids.arm_qpos][arm] - q_ready[arm]) /
+                                     (pl.ids.q_hi[arm] - pl.ids.q_lo[arm]),
+                    own_qd_normalized=d.qvel[pl.ids.arm_dof][arm] /
+                                      np.asarray(cfg["robot"]["joint_speed_rated"])[arm],
+                    own_rail_velocity=float(d.qvel[pl.ids.arm_dof[0]]) if rail else 0.0,
+                    opp_rail_velocity=float(d.qvel[other.ids.arm_dof[0]]) if rail else 0.0)
+            for name, pl in players.items():
                 pl.tick(t, p, v, w, my_turn=(st["fault"] is None and st["receiver"] == name),
                         bounced=(st["receiver"] == name and st["rx_bounces"] == 1))
+            planning_times.append((float(t), time.perf_counter() - planning_start))
             st["next_tick"] += jc["planner_period"]
-        row = dict(t=t, ball_p=p, ball_v=v)
+        row = dict(t=t, ball_p=p, ball_v=v, ball_w=w)
         for name, pl in players.items():
             q_d, qd_d, qdd_d = pl.desired(t)
             tau, sat = computed_torque(m, d, pl.ids, q_d, qd_d, qdd_d, cc["ct_kp"], cc["ct_kd"], cc["friction_ff"],
                                        cc["friction_smoothing"])
             d.ctrl[pl.ids.arm_act] = tau
-            pp, _ = paddle_pose(m, d, pl.ids)
-            row.update({f"q_{name}": d.qpos[pl.ids.arm_qpos], f"tau_{name}": tau, f"sat_{name}": sat,
-                        f"paddle_{name}": pp, f"state_{name}": code[pl.state]})
+            pp, pn = paddle_pose(m, d, pl.ids)
+            row.update({f"q_{name}": d.qpos[pl.ids.arm_qpos], f"qd_{name}": d.qvel[pl.ids.arm_dof],
+                        f"q_d_{name}": q_d, f"qd_d_{name}": qd_d, f"qdd_d_{name}": qdd_d,
+                        f"tau_{name}": tau, f"sat_{name}": sat, f"paddle_{name}": pp,
+                        f"paddle_n_{name}": pn, f"state_{name}": code[pl.state],
+                        f"contact_plane_{name}": pl.active_plane,
+                        f"planned_hit_time_{name}": pl.t_hit,
+                        f"mpc_status_{name}": (1 if pl.plan.success else 2) if pl.state == "SWING" else 0})
         log.log(**row)
         # net check for the ball in flight after a hit
         if hits and st["fault"] is None and (st["prev_x"] - x_mid) * (p[0] - x_mid) <= 0 and p[0] != st["prev_x"]:
@@ -306,4 +196,5 @@ def run_rally(cfg: dict, seed: int, max_hits: int | None = None, video=None, vie
                     ids_a.tau_max.copy(), ids_a.q_lo.copy(), ids_a.q_hi.copy(),
                     {k: p.decisions for k, p in players.items()}, {k: p.fallbacks for k, p in players.items()},
                     {k: p.spin_downgrades for k, p in players.items()},
-                    {k: p.solve_log for k, p in players.items()})
+                    {k: p.solve_log for k, p in players.items()}, planning_times=planning_times,
+                    controller_stats={k: dict(p.controller_stats) for k, p in players.items()})

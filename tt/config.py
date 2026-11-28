@@ -21,11 +21,22 @@ def _deep_merge(base: dict, over: dict) -> dict:
 
 def load_config(path: str | Path | None = None) -> dict:
     """Load a config. A file with `extends: <other.yaml>` (relative to its folder) is deep-merged on top of it."""
-    path = Path(path or DEFAULT_CONFIG)
-    with open(path) as f:
+    return _load_config(Path(path or DEFAULT_CONFIG).resolve(), ())
+
+
+def _load_config(path: Path, chain: tuple[Path, ...]) -> dict:
+    if path in chain:
+        raise ValueError("Config inheritance cycle: " + " -> ".join(map(str, (*chain, path))))
+    with path.open(encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    if not isinstance(cfg, dict):
+        raise ValueError(f"Config must contain a YAML mapping: {path}")
     parent = cfg.pop("extends", None)
-    return _deep_merge(load_config(path.parent / parent), cfg) if parent else cfg
+    if parent is None:
+        return cfg
+    if not isinstance(parent, str) or not parent.strip():
+        raise ValueError(f"Config 'extends' must be a nonempty file name: {path}")
+    return _deep_merge(_load_config((path.parent / parent).resolve(), (*chain, path)), cfg)
 
 
 RALLY_CONFIG = REPO / "config" / "rally.yaml"

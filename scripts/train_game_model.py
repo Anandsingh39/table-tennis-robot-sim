@@ -25,24 +25,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tt.config import REPO, RESULTS, load_config  # noqa: E402
 from tt.game_model import GameModel, save_model  # noqa: E402
-from tt.selfplay_data import N_OBS, OUTCOMES  # noqa: E402
-from tt.strategy import action_bounds  # noqa: E402
+from tt.selfplay_data import OUTCOMES  # noqa: E402
+from tt.strategy import action_bounds, observation_size
 
 CFG = REPO / "config" / "selfplay_ppo.yaml"
 OUT = RESULTS / "selfplay_gpu"
 
 
-def load_shards(tags) -> dict:
-    parts = [np.load(f, allow_pickle=False) for t in tags for f in sorted((OUT / t).glob("shard_*.npz"))]
-    if not parts:
-        raise SystemExit(f"no shards for {tags}")
-    keys = ["obs", "act", "r_recv", "outcome", "next_obs", "seed", "fallback", "hits_before"]
-    d = {k: np.concatenate([p[k] for p in parts]) for k in keys}
-    serve = d["hits_before"] == 0                    # first decision of each point: robot A receiving the serve
-    keep = d["outcome"] >= 0
-    out = {k: v[keep] for k, v in d.items()}
-    out["serve_obs"], out["serve_r"] = d["obs"][serve], d["r_recv"][serve]
-    return out
+def load_shards(tags, cfg=None) -> dict:
+    from tt.selfplay_data import read_shards
+    paths = [f for tag in tags for f in sorted((OUT / tag).glob("shard_*.npz"))]
+    return read_shards(paths, cfg)
 
 
 def act_bounds_all(cfg):
@@ -76,19 +69,29 @@ def main() -> None:
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
 
-    d = load_shards(args.data)
-    serve_obs, serve_r = d.pop("serve_obs"), d.pop("serve_r")
+    d = load_shards(args.data, cfg)
+    serve_obs, serve_r, serve_seed = d.pop("serve_obs"), d.pop("serve_r"), d.pop("serve_seed")
+    data_signature = d.pop("data_signature")
     seeds = np.unique(d["seed"])
-    val_seeds = rng.choice(seeds, int(round(mc["val_frac"] * len(seeds))), replace=False)
+    if len(seeds) < 2:
+        raise ValueError("At least two points are required for a held-out point split")
+    n_validation = min(len(seeds) - 1, max(1, int(round(mc["val_frac"] * len(seeds)))))
+    val_seeds = rng.choice(seeds, n_validation, replace=False)
     is_val = np.isin(d["seed"], val_seeds)
     tr, va = {k: v[~is_val] for k, v in d.items()}, {k: v[is_val] for k, v in d.items()}
     n_tr, n_va = len(tr["obs"]), len(va["obs"])
+    training_serves = np.isin(serve_seed, np.unique(tr["seed"]))
+    serve_obs, serve_r = serve_obs[training_serves], serve_r[training_serves]
+    if not len(serve_obs):
+        raise ValueError("Training points must contain recorded serve observations")
     cont_tr = tr["outcome"] == 0
+    if not cont_tr.any():
+        raise ValueError("Collect successful continued strokes before fitting the next-observation model")
     obs_mean = np.concatenate([tr["obs"], tr["next_obs"][cont_tr]]).mean(0)
     obs_std = np.concatenate([tr["obs"], tr["next_obs"][cont_tr]]).std(0) + 1e-3
     lo, hi = act_bounds_all(cfg)
     E = mc["members"]
-    all_obs = np.concatenate([d["obs"], d["next_obs"][d["outcome"] == 0]])
+    all_obs = np.concatenate([tr["obs"], tr["next_obs"][cont_tr]])
     model = GameModel(E, mc["hidden"], mc["layers"], lo, hi, obs_mean, obs_std,
                       max(abs(x) for x in cfg["strategy"]["recover_range"]), all_obs.min(0), all_obs.max(0)).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=mc["lr"], weight_decay=mc["weight_decay"])
@@ -156,13 +159,19 @@ def main() -> None:
     rmse = np.sqrt((err ** 2).mean(0))
     rmse0 = va["next_obs"][cont].std(0)
     names = ["impact y", "impact z", "v_x", "v_y", "v_z", "own rail", "opp rail"]
+    if observation_size(cfg) == 25:
+        names += ["time to contact"] + [f"arm position {i}" for i in range(1, 8)]
+        names += [f"arm velocity {i}" for i in range(1, 8)] + ["own rail velocity", "opponent rail velocity", "recovery time"]
 
+    OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"game_model_{args.tag}.pt"
     report = dict(tag=args.tag, data=args.data, n_train=n_tr, n_val=n_va, points=len(seeds), epochs=len(hist),
                   train_time_s=train_time, device=dev, outcome_prior=prior.tolist(),
                   val_logloss=ll, val_logloss_prior=ll0, val_acc=acc, val_acc_prior=acc0, calibration=calib,
                   next_rmse=rmse.tolist(), next_rmse_baseline=rmse0.tolist())
-    save_model(model, path, extra=dict(report=report, serve_obs=serve_obs.tolist(), serve_r=serve_r.tolist()))
+    save_model(model, path, extra=dict(report=report, serve_obs=serve_obs.tolist(), serve_r=serve_r.tolist(),
+                                      controller_signature=data_signature, observation_size=observation_size(cfg),
+                                      train_seeds=np.unique(tr["seed"]).tolist(), validation_seeds=val_seeds.tolist()))
     md = [f"# Game model {args.tag}", "",
           f"Data: {', '.join(args.data)} - {len(seeds)} points, {n_tr} training / {n_va} held-out strokes "
           f"(split by point). Ensemble of {E}, {mc['layers']}x{mc['hidden']}, {len(hist)} epochs, {train_time:.0f} s on {dev}.", "",

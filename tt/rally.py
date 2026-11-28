@@ -28,6 +28,7 @@ from tt.log_utils import Logger
 from tt.mpc import SwingMPC, SwingPlan
 from tt.planner import JointTrajectory, Quintic
 from tt.predictor import BallPredictor, TableBounce
+from tt.rally_player import adopt_plan
 from tt.render import simulate
 from tt.shot import ReturnShot
 from tt.sim import Sim, make_sim
@@ -52,10 +53,6 @@ class StrikeRecord:
     status: str = ""
     impact_err: tuple = ()            # planned (|p - c*| [m], normal [deg], velocity [m/s]) at the impact node
 
-
-def adopt_plan(plan, current) -> bool:
-    """Execute a converged plan; a best-effort plan only when no exact plan is already being executed."""
-    return plan.success or (plan.best_effort and not (current is not None and current.success))
 
 
 def nominal_geometry(cfg: dict, params: AeroParams):

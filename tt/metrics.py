@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
-from tt.sim import JuggleRun
+if TYPE_CHECKING:
+    from tt.sim import JuggleRun
 
 
 def juggle_metrics(run: JuggleRun, cfg: dict) -> dict:
@@ -15,14 +18,18 @@ def juggle_metrics(run: JuggleRun, cfg: dict) -> dict:
     ev_t = np.array([e.t for e in run.events])
     n_b = len(run.events)
     # a "bounce" = an impact followed by a full flight to the next impact (the last impact only starts one)
-    n_complete = n_b - 1 if run.failure is None else max(n_b - 1, 0)
-    apex = np.array([z[(t > ev_t[k]) & (t < ev_t[k + 1])].max() - run.z_impact for k in range(n_b - 1)])
+    n_complete = max(n_b - 1, 0)
+    flights = [z[(t > ev_t[k]) & (t < ev_t[k + 1])] for k in range(n_b - 1)]
+    apex = np.array([flight.max() - run.z_impact if flight.size else np.nan for flight in flights])
     lateral = np.array([np.linalg.norm(e.pos[:2] - center) for e in run.events])
     impact_xy = np.array([e.pos[:2] - center for e in run.events]).reshape(-1, 2)
     # timing: actual impact vs the impact time of the last plan made before it
     plan_t = np.array([p.t for p in run.plans])
     plan_hit = np.array([p.t_hit for p in run.plans])
-    timing = np.array([e.t - plan_hit[np.searchsorted(plan_t, e.t) - 1] for e in run.events])
+    last_plan = np.searchsorted(plan_t, ev_t, side="right") - 1
+    timing = np.full(n_b, np.nan)
+    planned = last_plan >= 0
+    timing[planned] = ev_t[planned] - plan_hit[last_plan[planned]]
     s = jc["transient_bounces"]
     apex_err = apex - jc["apex_height"]
     ss = slice(s, None)

@@ -1,6 +1,6 @@
 """Self-play v2 policy: actor-critic network for the shot strategy (PyTorch).
 
-Actor: o (7, normalised) -> MLP -> Beta(alpha, beta) per action dimension (alpha, beta > 1), u in (0, 1)^4,
+Actor: o (7 legacy or 25 motion-aware features) -> MLP -> Beta(alpha, beta) per action dimension, u in (0, 1)^4,
 action = lo + (hi - lo) u with the 4 actions (y_c, z_c, d_b, rail recovery target) in the hitter's frame. A Beta
 keeps every sampled action inside its physical range. Critic: o -> V(o), the expected point result (+1 win, -1 loss).
 load_policy() wraps a trained network as a strategy callable for the full rally (tt.rally2), on CPU.
@@ -12,7 +12,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from tt.selfplay_data import N_ACT, N_OBS
+from tt.selfplay_data import N_ACT
 
 
 def mlp(n_in, hidden, n_out):
@@ -22,11 +22,28 @@ def mlp(n_in, hidden, n_out):
 class ActorCritic(nn.Module):
     def __init__(self, obs_mean, obs_std, act_lo, act_hi, hidden: int = 256):
         super().__init__()
-        self.pi = mlp(N_OBS, hidden, 2 * N_ACT)
-        self.v = mlp(N_OBS, hidden, 1)
+        self.n_obs = int(np.asarray(obs_mean).size)
+        self.pi = mlp(self.n_obs, hidden, 2 * N_ACT)
+        self.v = mlp(self.n_obs, hidden, 1)
         for name, x in (("obs_mean", obs_mean), ("obs_std", obs_std), ("act_lo", act_lo), ("act_hi", act_hi)):
             self.register_buffer(name, torch.as_tensor(np.asarray(x), dtype=torch.float32))
         self.hidden = hidden
+
+    def initialize_mean(self, action, concentration: float) -> None:
+        """Start the Beta actor at a known cooperative action, without changing its critic."""
+        if not np.isfinite(concentration) or concentration <= 2:
+            raise ValueError("Initial Beta concentration must be finite and greater than two")
+        with torch.no_grad():
+            target = torch.as_tensor(action, dtype=self.act_lo.dtype, device=self.act_lo.device)
+            u = (target - self.act_lo) / (self.act_hi - self.act_lo)
+            if not bool(((u > 0) & (u < 1)).all()):
+                raise ValueError("Cooperative initialization must lie strictly inside the action bounds")
+            total = torch.maximum(torch.full_like(u, concentration), 2 / torch.minimum(u, 1 - u))
+            alpha, beta = total * u, total * (1 - u)
+            positive = torch.cat([alpha - 1, beta - 1])
+            bias = positive + torch.log(-torch.expm1(-positive))  # stable inverse softplus
+            self.pi[-1].weight.zero_()
+            self.pi[-1].bias.copy_(bias)
 
     def _o(self, obs):
         return (obs - self.obs_mean) / self.obs_std
@@ -64,13 +81,15 @@ def load_actor_critic(path, device="cpu") -> ActorCritic:
 
 
 class TorchStrategy:
-    """Strategy callable for tt.rally2.RallyPlayer: observation (numpy, 7) -> action (numpy, 4) on CPU."""
+    """Strategy callable: the checkpoint's observation schema -> four action values on CPU."""
 
     def __init__(self, ac: ActorCritic, explore: bool, seed: int):
         self.ac, self.explore = ac, explore
         self.rng = np.random.default_rng(seed)       # exploration samples are seeded (reproducible data rounds)
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
+        if np.asarray(obs).shape != (self.ac.n_obs,):
+            raise ValueError(f"Policy expects {self.ac.n_obs} observation features; recollect/retrain for the new schema")
         o = torch.as_tensor(np.asarray(obs, np.float32)).unsqueeze(0)
         with torch.no_grad():
             d = self.ac.dist(o)
@@ -84,4 +103,9 @@ class TorchStrategy:
 
 def load_policy(path, cfg: dict | None = None, explore: bool = False, seed: int = 0) -> TorchStrategy:
     torch.set_num_threads(1)
-    return TorchStrategy(load_actor_critic(path, "cpu"), explore, seed)
+    ac = load_actor_critic(path, "cpu")
+    if cfg is not None:
+        from tt.strategy import observation_size
+        if ac.n_obs != observation_size(cfg):
+            raise ValueError("Policy observation schema does not match the configuration; retrain on new transitions")
+    return TorchStrategy(ac, explore, seed)

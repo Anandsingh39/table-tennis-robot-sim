@@ -1,0 +1,5 @@
+# Short demonstration only; use default.yaml for the full juggling evaluation.
+extends: default.yaml
+juggle:
+  max_bounces: 30                 # [demo budget] completed flights before stopping
+  transient_bounces: 5            # [demo budget] exclude the initial settling period from demo metrics

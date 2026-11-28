@@ -64,7 +64,7 @@ class League:
             return u
         if kind == "cem":                         # linear tanh policy of the earlier CEM self-play (3 shot actions)
             u = torch.empty(n, 4, device=self.device)
-            u[:, :3] = (torch.tanh(obs @ self.cem_W.T + self.cem_b) + 1) / 2
+            u[:, :3] = (torch.tanh(obs[:, :N_STRAT_OBS] @ self.cem_W.T + self.cem_b) + 1) / 2
             u[:, 3] = self.u_ready
             return u.clamp(1e-4, 1 - 1e-4)
         raise ValueError(kind)
@@ -115,6 +115,10 @@ def play(model: GameModel, league: League, learner_kind: str, opp_kinds: np.ndar
     B_logp = torch.zeros(T, n, device=dev)
     B_v = torch.zeros(T, n, device=dev)
     B_m = torch.zeros(T, n, dtype=torch.bool, device=dev)
+    B_cost = torch.zeros(T, n, device=dev)
+    uncertainty_weight = cfg["ppo"].get("uncertainty_penalty", 0.0)
+    if not np.isfinite(uncertainty_weight) or uncertainty_weight < 0:
+        raise ValueError("ppo.uncertainty_penalty must be finite and nonnegative")
     last_t = torch.full((n,), -1, dtype=torch.long, device=dev)
     spread = []
     kinds_t = np.asarray(opp_kinds)
@@ -149,6 +153,7 @@ def play(model: GameModel, league: League, learner_kind: str, opp_kinds: np.ndar
         if bool(lm.any()):
             pm, ps = model.outcome_probs(obs[lm], act[lm], r[lm])
             spread.append(float(ps[:, 1].mean()))
+            B_cost[t, lm] = uncertainty_weight * ps.mean(-1)
         strokes[ia] += 1
         dec_learner = learner_turn[ia]
         cont = outcome == 0
@@ -175,7 +180,7 @@ def play(model: GameModel, league: League, learner_kind: str, opp_kinds: np.ndar
         m = B_m[t]
         is_last = m & (last_t == t)
         v = B_v[t]
-        target = torch.where(is_last, result, next_v)
+        target = torch.where(is_last, result, next_v) - B_cost[t]
         a = target - v + torch.where(is_last, torch.zeros_like(v), gae_lambda * next_adv)
         adv[t] = torch.where(m, a, torch.zeros_like(a))
         next_v = torch.where(m, v, next_v)

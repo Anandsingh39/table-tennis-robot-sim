@@ -26,6 +26,8 @@ import numpy as np  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from tt.evaluation import write_json
+from tt.selfplay_protocol import controller_signature, match_statistics, require_compatible
 from tt.config import REPO, RESULTS, load_config  # noqa: E402
 from tt.mpc import solve_stat_rows  # noqa: E402
 
@@ -41,6 +43,7 @@ def model_prediction(model_path, policy_path, cfg, opponents, n=8192, seed=0):
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     model = load_model(model_path, dev)
+    require_compatible(model.extra.get("controller_signature"), cfg, "Game model")
     ac = load_actor_critic(policy_path, dev)
     so = torch.as_tensor(np.asarray(model.extra["serve_obs"], np.float32), device=dev)
     sr = torch.as_tensor(np.asarray(model.extra["serve_r"], np.float32), device=dev)
@@ -71,55 +74,77 @@ def fault_rates(res) -> tuple:
     return (f["X"], balls["X"]), (f["Y"], balls["Y"])
 
 
-def main() -> None:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=CFG)
     ap.add_argument("--policy", type=Path, required=True)
-    ap.add_argument("--model", type=Path, default=None, help="game model for the predicted results column")
+    ap.add_argument("--model", type=Path, default=None)
     ap.add_argument("--tag", required=True)
     ap.add_argument("--points", type=int, default=None)
     ap.add_argument("--workers", type=int, default=None)
-    args = ap.parse_args()
+    ap.add_argument("--seed-start", type=int, default=9_000_000)
+    ap.add_argument("--output-dir", type=Path, default=RESULTS)
+    ap.add_argument("--skip-baseline", action="store_true", help="omit the cooperative/cooperative checkpoint control")
+    args = ap.parse_args(argv)
     import selfplay_es as se
 
     cfg = load_config(args.config)
     sp = cfg["selfplay"]
-    n, cap = args.points or sp["eval_points"], sp["max_hits"]
+    n, cap = args.points if args.points is not None else sp["eval_points"], sp["max_hits"]
+    workers = args.workers if args.workers is not None else sp["workers"]
+    if n <= 0 or workers <= 0 or args.seed_start < 0:
+        ap.error("points/workers must be positive and seed-start nonnegative")
+    if not args.tag or Path(args.tag).name != args.tag or args.tag in (".", ".."):
+        ap.error("tag must be a simple file name")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
     theta = np.load(RESULTS / "rl" / "theta.npy")
     ppo = ("ppo", str(args.policy.resolve()))
     matches = [("PPO vs cooperative", ppo, ("cooperative", None), "cooperative"),
                ("PPO vs random", ppo, ("random", None), "random"),
-               ("PPO vs CEM (earlier strategy)", ppo, ("linear", theta), "cem"),
-               ("cooperative vs cooperative (baseline)", ("cooperative", None), ("cooperative", None), None)]
-    pred = model_prediction(args.model, args.policy, cfg, [m[3] for m in matches if m[3]]) if args.model else {}
-    rows, mpc_rows = [], []
-    t0 = time.time()
-    with ProcessPoolExecutor(args.workers or sp["workers"]) as ex:
+               ("PPO vs CEM (legacy strategy)", ppo, ("linear", theta), "cem")]
+    if not args.skip_baseline:
+        matches.append(("cooperative vs cooperative", ("cooperative", None), ("cooperative", None), None))
+    prediction = model_prediction(args.model, args.policy, cfg, [m[3] for m in matches if m[3]]) if args.model else {}
+    results, mpc_rows = [], []
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(min(workers, n)) as ex:
         for name, x, y, key in matches:
-            w, l, dr, hits, res = se.match(ex, args.config, x, y, n, 9_000_000, cap)
-            p = pred.get(key)
-            fx, fy = fault_rates(res)
-            rows.append((name, w, l, dr, float(np.mean(hits)), p, fx, fy))
-            mpc_rows.append((name, solve_stat_rows([e for r in res for log in r.get("solve_logs", {}).values() for e in log])))
-            print(f"{name}: {w}-{l}, {dr} draws, {np.mean(hits):.1f} hits/point "
-                  f"({time.time() - t0:.0f} s)", flush=True)
-    md = [f"# Self-play v2 (PPO + league, GPU game model): full-rally evaluation, {args.tag}", "",
-          f"Policy: {args.policy}. Config: {args.config.resolve().relative_to(REPO)} (rail rally, current MPC with "
-          f"best-effort swings). {n} points per match with the scripts/selfplay_es.py evaluation seeds, sides alternate, "
-          f"point cap {cap} hits (draw). Model column: the game model's prediction for the same match "
-          f"(deterministic policies, 8192 points).", "",
-          "| match (X vs Y) | X wins | X losses | draws | mean hits/point | faults per ball received: X / Y | "
-          "game model: win / draw / loss |", "|---|---|---|---|---|---|---|"]
-    for name, w, l, dr, h, p, fx, fy in rows:
-        pm = f"{p['win']:.2f} / {p['draw']:.2f} / {p['loss']:.2f}" if p else "–"
-        fr = f"{fx[0]}/{fx[1]} ({100 * fx[0] / max(fx[1], 1):.1f}%) / {fy[0]}/{fy[1]} ({100 * fy[0] / max(fy[1], 1):.1f}%)"
-        md.append(f"| {name} | {w} | {l} | {dr} | {h:.1f} | {fr} | {pm} |")
-    md += ["", "MPC solves per match (both robots):", ""] + [
-        f"- {name}: " + "; ".join(f"{k}: {v}" for k, v in mr) for name, mr in mpc_rows]
-    (RESULTS / f"selfplay_ppo_{args.tag}_summary.md").write_text("\n".join(md) + "\n")
-    (RESULTS / f"selfplay_ppo_{args.tag}_eval.json").write_text(json.dumps(dict(rows=rows), default=str))
-    print("\n".join(md))
+            _, _, _, _, records = se.match(ex, args.config, x, y, n, args.seed_start, cap)
+            stats = match_statistics(records)
+            fx, fy = fault_rates(records)
+            results.append(dict(name=name, **stats, model_prediction=prediction.get(key),
+                                faults_received=dict(X=fx, Y=fy), points=records))
+            mpc_rows.append((name, solve_stat_rows([e for r in records for log in r.get("solve_logs", {}).values() for e in log])))
+            print(f"{name}: {stats['wins']}-{stats['losses']}, {stats['draws']} draws, "
+                  f"{stats['errors']} errors, {stats['truncated']} time-limit/unknown outcomes", flush=True)
+    valid = all(r["eligible_for_selection"] for r in results)
+    policy_matches = [r for r in results if r["name"].startswith("PPO")]
+    selection_score = float(np.mean([r["score"] for r in policy_matches])) if valid and policy_matches else None
+    report = dict(policy=str(args.policy.resolve()), config=str(args.config.resolve()),
+                  controller_signature=controller_signature(cfg), seed_start=args.seed_start,
+                  points_per_match=n, hit_cap=cap, matches=results,
+                  eligible_for_selection=valid, selection_score=selection_score,
+                  wall_s=time.perf_counter() - t0)
+    write_json(args.output_dir / f"selfplay_ppo_{args.tag}_eval.json", report)
+    md = [f"# Full MuJoCo self-play evaluation: {args.tag}", "",
+          f"Config: {args.config.resolve()}. Policy: {args.policy}. {n} requested points per match; "
+          f"seeds start at {args.seed_start}; sides alternate; cap {cap} hits.", "",
+          "Execution errors and time limits are separate from game draws. Score is (wins + half draws) / requested points. "
+          "Any error or unknown outcome makes a checkpoint ineligible for selection. These are full simulator results.", "",
+          "| Match | Wins | Losses | Draws | Errors | Truncated | Score | Mean hits |",
+          "|---|---|---|---|---|---|---|---|"]
+    for r in results:
+        score = "n/a" if r["score"] is None else f"{r['score']:.3f}"
+        hits = "n/a" if r["mean_hits"] is None else f"{r['mean_hits']:.1f}"
+        md.append(f"| {r['name']} | {r['wins']} | {r['losses']} | {r['draws']} | {r['errors']} | "
+                  f"{r['truncated']} | {score} | {hits} |")
+    md += ["", "MPC diagnostics:", ""] + [f"- {name}: " + "; ".join(f"{k}: {v}" for k, v in rows)
+                                                 for name, rows in mpc_rows]
+    text = "\n".join(md) + "\n"
+    (args.output_dir / f"selfplay_ppo_{args.tag}_summary.md").write_text(text, encoding="utf-8")
+    print(text)
+    return 0 if valid else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

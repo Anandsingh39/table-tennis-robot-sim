@@ -17,6 +17,7 @@ import os
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 import argparse  # noqa: E402
+import json  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 import zlib  # noqa: E402
@@ -28,6 +29,9 @@ import numpy as np  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tt.config import REPO, RESULTS, load_config  # noqa: E402
+from tt.evaluation import write_json  # noqa: E402
+from tt.selfplay_protocol import controller_signature  # noqa: E402
+from tt.strategy import observation_size  # noqa: E402
 
 CFG = REPO / "config" / "selfplay_ppo.yaml"
 OUT = RESULTS / "selfplay_gpu"
@@ -38,7 +42,7 @@ def point(args):
     from tt.selfplay_data import point_transitions
     from tt.strategy import make_policy, play_point
 
-    cfg = load_config(cfg_path)
+    cfg = cfg_path if isinstance(cfg_path, dict) else load_config(cfg_path)
     rng = np.random.default_rng(seed)
     mix = dict(cfg["collect"]["mix"])
     if policy_path:
@@ -74,26 +78,46 @@ def main() -> None:
     from tt.selfplay_data import stack
 
     cfg = load_config(args.config)
+    if args.points <= 0:
+        ap.error("--points must be positive")
     cc = cfg["collect"]
     out = OUT / args.tag
     out.mkdir(parents=True, exist_ok=True)
+    signature = controller_signature(cfg)
+    size = observation_size(cfg)
+    manifest = out / "collection_config.json"
+    if manifest.exists():
+        previous = json.loads(manifest.read_text(encoding="utf-8"))
+        if previous.get("controller_signature") != signature:
+            ap.error("this collection tag belongs to another controller; use a new --tag")
+    elif any(out.glob("shard_*.npz")):
+        ap.error("existing shards have no controller manifest; use a new collection --tag")
+    write_json(manifest, dict(controller_signature=signature, observation_size=size,
+                              config=cfg, policy=str(args.policy) if args.policy else None))
     n_shards = -(-args.points // cc["shard_points"])
     seed0 = cc["seed0"] + 1_000_000 * (zlib.crc32(args.tag.encode()) % 1000)     # a separate seed block per tag
     with ProcessPoolExecutor(args.workers or cc["workers"]) as ex:
         for s in range(n_shards):
             path = out / f"shard_{s:04d}.npz"
+            count = min(cc["shard_points"], args.points - s * cc["shard_points"])
             if path.exists():
+                with np.load(path, allow_pickle=False) as old:
+                    if ("controller_signature" not in old or "point_count" not in old or
+                            str(old["controller_signature"].item()) != signature or
+                            int(old["point_count"].item()) != count or old["obs"].shape[1] != size):
+                        ap.error(f"incompatible existing shard {path}; use a new collection --tag")
                 continue
             t0 = time.time()
-            seeds = [seed0 + s * cc["shard_points"] + j for j in range(cc["shard_points"])]
-            jobs = [(args.config, sd, cc["max_hits"], str(args.policy) if args.policy else "") for sd in seeds]
+            seeds = [seed0 + s * cc["shard_points"] + j for j in range(count)]
+            jobs = [(cfg, sd, cc["max_hits"], str(args.policy) if args.policy else "") for sd in seeds]
             trans, seed_of, kinds_of, faults = [], [], [], []
             for seed, names, tr, fault, wall in ex.map(point, jobs):
                 trans += tr
                 seed_of += [seed] * len(tr)
                 kinds_of += ["|".join(names)] * len(tr)
                 faults.append(fault)
-            np.savez_compressed(path, **stack(trans, seed=seed_of, kinds=kinds_of))
+            np.savez_compressed(path, **stack(trans, obs_size=size, seed=seed_of, kinds=kinds_of,
+                                             controller_signature=signature, point_count=count))
             n_err = sum(str(f).startswith("error") for f in faults)
             print(f"shard {s + 1}/{n_shards}: {len(trans)} transitions from {len(seeds)} points "
                   f"({n_err} errors) in {time.time() - t0:.0f} s", flush=True)

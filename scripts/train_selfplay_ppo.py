@@ -15,6 +15,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import subprocess
+import shutil
 import time
 from pathlib import Path
 
@@ -26,7 +28,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tt.config import REPO, RESULTS, load_config  # noqa: E402
 from tt.game_model import load_model  # noqa: E402
 from tt.ppo_policy import ActorCritic, save_policy  # noqa: E402
-from tt.selfplay_ppo import FIXED, League, evaluate_in_model, play, ppo_update  # noqa: E402
+from tt.selfplay_ppo import FIXED, League, evaluate_in_model, play, ppo_update
+from tt.selfplay_protocol import controller_signature, require_compatible
+from tt.strategy import observation_size
+from tt.evaluation import write_json  # noqa: E402
 
 CFG = REPO / "config" / "selfplay_ppo.yaml"
 OUT = RESULTS / "selfplay_gpu"
@@ -39,6 +44,7 @@ def main() -> None:
     ap.add_argument("--tag", required=True)
     ap.add_argument("--iterations", type=int, default=None)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--skip-full-eval", action="store_true", help="quick training only; do not claim full-rally validation")
     args = ap.parse_args()
     cfg = load_config(args.config)
     pc = cfg["ppo"]
@@ -49,14 +55,27 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     model = load_model(args.model, dev)
+    require_compatible(model.extra.get("controller_signature"), cfg, "Game model")
+    if model.n_obs != observation_size(cfg):
+        raise ValueError("Game model observation schema does not match the policy configuration")
+    signature = controller_signature(cfg)
     serve_obs = torch.as_tensor(np.asarray(model.extra["serve_obs"], np.float32), device=dev)
     serve_r = torch.as_tensor(np.asarray(model.extra["serve_r"], np.float32), device=dev)
     rail_ready = float(np.median(model.extra["serve_r"]))
     ac = ActorCritic(model.obs_mean.cpu().numpy(), model.obs_std.cpu().numpy(), model.act_lo.cpu().numpy(),
                      model.act_hi.cpu().numpy(), pc["hidden"]).to(dev)
+    if pc.get("cooperative_init", False):
+        sc = cfg["strategy"]
+        ac.initialize_mean([0.0, sc["coop_z"], sc["coop_d"], rail_ready], pc["initial_concentration"])
     opt = torch.optim.Adam(ac.parameters(), lr=pc["lr"])
     league = League(ac, cfg, np.load(RESULTS / "rl" / "theta.npy"), rail_ready, dev)
     hist = []
+    full_every = 0 if args.skip_full_eval else pc.get("full_eval_every", 0)
+    best_score = -np.inf
+    if full_every and (out / "policy_best.pt").exists():
+        raise ValueError("This training tag already contains a selected policy; use a new tag")
+    write_json(out / "training_config.json", dict(config=cfg, controller_signature=signature,
+                                                 observation_size=ac.n_obs, full_evaluation_enabled=bool(full_every)))
     n_it = args.iterations or pc["iterations"]
     t0 = time.time()
     for it in range(n_it):
@@ -77,10 +96,36 @@ def main() -> None:
             print(f"it {it + 1:5d} {row['time']:6.0f}s  entropy {st['entropy']:+.2f}  clip {st['clip_frac']:.2f}  "
                   f"P(lose) spread {ro.p_lose_spread:.3f}  | win/draw/loss vs " +
                   "  ".join(f"{k} {ev[k]['win']:.2f}/{ev[k]['draw']:.2f}/{ev[k]['loss']:.2f}" for k in opps), flush=True)
-            save_policy(ac, out / "policy.pt", extra=dict(it=it + 1, model=str(args.model), cfg=str(args.config)))
+            save_policy(ac, out / "policy.pt", extra=dict(it=it + 1, model=str(args.model), cfg=str(args.config),
+                                                                controller_signature=signature))
             (out / "history.json").write_text(json.dumps(hist + [row]))
+        if full_every and ((it + 1) % full_every == 0 or it + 1 == n_it):
+            save_policy(ac, out / "policy.pt", extra=dict(it=it + 1, model=str(args.model),
+                                                         controller_signature=signature))
+            tag = f"checkpoint_{it + 1:06d}"
+            validation_dir = out / "full_evaluation"
+            validation_dir.mkdir(parents=True, exist_ok=True)
+            command = [sys.executable, str(REPO / "scripts" / "eval_selfplay_ppo.py"),
+                       "--config", str(args.config.resolve()), "--policy", str((out / "policy.pt").resolve()),
+                       "--tag", tag, "--points", str(pc["full_eval_points"]),
+                       "--workers", str(pc["full_eval_workers"]), "--seed-start", str(pc["full_eval_seed_start"]),
+                       "--output-dir", str(validation_dir.resolve()), "--skip-baseline"]
+            completed = subprocess.run(command, capture_output=True, text=True)
+            (validation_dir / f"{tag}.log").write_text(completed.stdout + completed.stderr, encoding="utf-8")
+            report_path = validation_dir / f"selfplay_ppo_{tag}_eval.json"
+            report = json.loads(report_path.read_text()) if report_path.exists() else {}
+            score = report.get("selection_score")
+            eligible = completed.returncode == 0 and report.get("eligible_for_selection", False)
+            row["full_evaluation"] = dict(eligible=eligible, score=score, report=str(report_path))
+            if eligible and score is not None and score > best_score:
+                best_score = score
+                shutil.copyfile(out / "policy.pt", out / "policy_best.pt")
+                write_json(out / "best_full_evaluation.json", dict(iteration=it + 1, score=score,
+                                                                   controller_signature=signature, report=str(report_path)))
+            print(f"full MuJoCo checkpoint {it + 1}: eligible={eligible}, score={score}", flush=True)
         hist.append(row)
-    save_policy(ac, out / "policy.pt", extra=dict(it=n_it, model=str(args.model), cfg=str(args.config)))
+    save_policy(ac, out / "policy.pt", extra=dict(it=n_it, model=str(args.model), cfg=str(args.config),
+                                                       controller_signature=signature))
     (out / "history.json").write_text(json.dumps(hist))
     print(f"done: {n_it} iterations in {time.time() - t0:.0f} s on {dev}; policy {out / 'policy.pt'}")
 

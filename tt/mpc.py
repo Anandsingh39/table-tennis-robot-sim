@@ -15,7 +15,7 @@ Constraints:
     end (node N):      q̇_N = 0                                                      (stopped after the follow-through)
     every node:        joint limits (minus a margin), |q̇| <= speed limits, |a| <= acceleration limits
 Cost:  Σ_k h_k (w_a ‖a_k‖² + w_v ‖q̇_k‖²)  ([4] eq. 3a, as a time integral)  +  w_end ‖q_N - q_ready‖²
-       (finish near the ready pose).
+       (finish near the ready pose, or an explicit strategy recovery target).
 Best effort (mpc.best_effort, our addition, not in [4]): if the impact problem has no solution (e.g. the ball is out
 of reach), a second problem with the impact conditions as exact L1 penalties (slack variables s >= |residual|) is
 solved: it returns the swing that comes closest. SwingPlan.success stays False for it; .best_effort is True.
@@ -146,6 +146,12 @@ class SwingMPC:
         self.prob = self._build(self.fk, mc, self.mode)
         self.soft = self._build(self.fk, mc, "soft") if mc.get("best_effort", False) else None
         self.last: SwingPlan | None = None          # last converged plan (warm start)
+        self.screen = None
+        adaptation = cfg.get("rally", {}).get("adaptation", {})
+        if adaptation.get("enabled", False):
+            from tt.feasibility import ImpactScreen
+            self.screen = ImpactScreen(self.fk, self.q_lo, self.q_hi, self.qd_max, self.a_max,
+                                       adaptation["screen"])
 
     def _build(self, fk: PaddleFK, mc: dict, mode: str) -> _Problem:
         assert mode in IMPACT_MODES
@@ -159,7 +165,8 @@ class SwingMPC:
                  c=opti.parameter(3),           # paddle centre at impact
                  n=opti.parameter(3),           # paddle normal at impact
                  t=opti.parameter(2, 3),        # tangent basis of the normal
-                 s=opti.parameter())            # paddle normal speed at impact
+                 s=opti.parameter(),            # paddle normal speed at impact
+                 recovery=opti.parameter(nq))   # desired post-stroke recovery pose
         if self.full_velocity:
             P["v"] = opti.parameter(3)          # full paddle-centre velocity at impact
         h2 = self.T_ft / self.N2
@@ -205,7 +212,7 @@ class SwingMPC:
             opti.subject_to(opti.bounded(-self.qd_max, QD[:, k], self.qd_max))
         for k in range(N):
             opti.subject_to(opti.bounded(-self.a_max, A[:, k], self.a_max))
-        cost += mc["w_end"] * ca.sumsqr(Q[:, N] - self.q_ready)
+        cost += mc["w_end"] * ca.sumsqr(Q[:, N] - P["recovery"])
         opti.minimize(cost)
         opti.solver("ipopt", {"print_time": False, "ipopt.print_level": 0, "ipopt.sb": "yes",
                               "ipopt.max_iter": mc["max_iter"], "ipopt.tol": mc["tol"],
@@ -223,7 +230,8 @@ class SwingMPC:
             ev = abs(float(n_star @ v) - speed)
         return (float(np.linalg.norm(p - c_star)), float(np.degrees(np.arccos(np.clip(n @ n_star, -1.0, 1.0)))), ev)
 
-    def _solve(self, pb: _Problem, t_now, q0, qd0, h1, c_star, n_star, speed, v_paddle) -> SwingPlan:
+    def _solve(self, pb: _Problem, t_now, q0, qd0, h1, c_star, n_star, speed, v_paddle,
+               q_recovery=None) -> SwingPlan:
         N1, N = self.N1, self.N1 + self.N2
         o, P = pb.opti, pb.P
         o.set_value(P["x0"], np.concatenate([q0, qd0]))
@@ -232,6 +240,7 @@ class SwingMPC:
         o.set_value(P["n"], n_star)
         o.set_value(P["t"], tangent_basis(n_star))
         o.set_value(P["s"], speed)
+        o.set_value(P["recovery"], self.q_ready if q_recovery is None else q_recovery)
         if self.full_velocity:
             o.set_value(P["v"], np.asarray(speed * n_star if v_paddle is None else v_paddle, float))
         if self.last is not None:                                    # warm start: previous plan resampled
@@ -258,14 +267,24 @@ class SwingMPC:
         plan.impact_err = self.impact_error(plan.q[N1], plan.qd[N1], c_star, n_star, speed, v_paddle)
         return plan
 
-    def solve(self, t_now: float, q0, qd0, t_hit: float, c_star, n_star, speed, v_paddle=None) -> SwingPlan:
-        """speed: paddle normal speed; v_paddle: full paddle-centre velocity (used when mpc.full_velocity)."""
+    def solve(self, t_now: float, q0, qd0, t_hit: float, c_star, n_star, speed, v_paddle=None,
+              q_recovery=None, allow_best_effort: bool = True) -> SwingPlan:
+        """Solve the strike and follow-through; optional q_recovery changes the terminal reference.
+
+        Additional contact probes use allow_best_effort=False so one failed
+        candidate cannot launch another soft NLP or replace the chosen warm start.
+        """
+        if not np.isfinite(t_hit - t_now) or t_hit <= t_now:
+            raise ValueError("The impact time must be finite and later than the current time")
         h1 = (t_hit - t_now) / self.N1
-        n_star = np.asarray(n_star, float) / np.linalg.norm(n_star)
+        n_star = np.asarray(n_star, float)
+        if not np.isfinite(n_star).all() or np.linalg.norm(n_star) == 0:
+            raise ValueError("The impact normal must be finite and nonzero")
+        n_star = n_star / np.linalg.norm(n_star)
         c_star = np.asarray(c_star, float)
-        plan = self._solve(self.prob, t_now, q0, qd0, h1, c_star, n_star, speed, v_paddle)
-        if not plan.success and self.soft is not None:
-            soft = self._solve(self.soft, t_now, q0, qd0, h1, c_star, n_star, speed, v_paddle)
+        plan = self._solve(self.prob, t_now, q0, qd0, h1, c_star, n_star, speed, v_paddle, q_recovery)
+        if not plan.success and self.soft is not None and allow_best_effort:
+            soft = self._solve(self.soft, t_now, q0, qd0, h1, c_star, n_star, speed, v_paddle, q_recovery)
             soft.solve_time += plan.solve_time
             if soft.success:
                 soft.success, soft.best_effort, soft.status = False, True, f"best effort after {plan.status}"

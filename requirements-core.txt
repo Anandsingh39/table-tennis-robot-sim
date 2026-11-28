@@ -1,0 +1,9 @@
+# Juggling, MPC rallies, evaluation and video export; no RL training stack.
+mujoco==3.17.0
+openarm-mujoco==2.3.0
+numpy
+scipy
+pyyaml
+matplotlib
+imageio[ffmpeg]
+casadi==3.8.1

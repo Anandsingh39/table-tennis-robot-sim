@@ -1,0 +1,15 @@
+# New data and new PPO checkpoints are required; old seven-feature PPO checkpoints are rejected.
+extends: selfplay_ppo.yaml
+rally:
+  adaptation:
+    enabled: true
+strategy:
+  observation_version: 2          # 25 features: legacy seven + lead time, own arm motion, rail speeds, recovery time
+ppo:
+  cooperative_init: true         # initialize the action mean at the reliable cooperative shot
+  initial_concentration: 20.0     # [proposed] Beta concentration before feasibility-dependent exploration
+  uncertainty_penalty: 0.1        # [proposed] penalty per decision for mean outcome-probability disagreement
+  full_eval_every: 250            # [compute budget] full MuJoCo evaluation every this many training iterations
+  full_eval_points: 6             # [validation budget] checkpoint gate only; final evaluation needs more trials
+  full_eval_workers: 2            # [compute budget] CPU workers while the actor/model train on GPU
+  full_eval_seed_start: 30000000   # [protocol] validation serves; final testing uses a separate seed block

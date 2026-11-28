@@ -3,6 +3,10 @@
 extends: rally_rail.yaml
 
 strategy:
+  observation_version: 1          # [compatibility] seven original CEM/PPO features
+  observation_scales:
+    time: 1.0                    # s [normalization] time to contact / remaining recovery
+    rail_velocity: 2.0           # m/s [normalization] rail rated speed, per rally_rail.yaml
   # action ranges in the hitter's frame
   y_max: 0.80                     # m [assumed] lateral crossing point at the opponent's plane (table half width 0.76)
   z_range: [0.80, 1.20]           # m [assumed] crossing height at the opponent's plane (its reachable band is ~0.85-0.95)

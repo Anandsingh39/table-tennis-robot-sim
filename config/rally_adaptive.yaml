@@ -1,0 +1,5 @@
+# Proposed controller. Compare against rally_rail.yaml on the same seeds before adopting.
+extends: rally_rail.yaml
+rally:
+  adaptation:
+    enabled: true
