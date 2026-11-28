@@ -1,0 +1,41 @@
+# Self-play on the FLAT-DRIVE rally (human-like drives along the table) with the adaptive controller and the
+# high-quality training budget. Configs have one parent, so the flat-rally deltas of rally_flat.yaml are restated
+# below VERBATIM; tests/test_selfplay_flat.py fails if they ever differ from rally_flat.yaml.
+extends: selfplay_adaptive_hq.yaml
+
+# ---- flat-rally geometry: identical to config/rally_flat.yaml (sources and reasoning there) ----
+paddle:
+  flange_quat: [0.08715574, 0.0, 0.99619470, 0.0]
+workspace_scan:
+  nominal_tilt_deg: 80.0
+  max_tilt_deg: 15.0
+  x_range: [0.15, 0.60]
+  z_range: [0.85, 1.45]
+ready_pose:
+  paddle_normal: [0.98480775, 0.0, 0.17364818]
+hit:
+  center: [0.35, 0.0, 1.05]
+coop:
+  bounce_dists: [0.6, 0.7, 0.8, 0.9, 1.0]
+  flight_time_range: [0.45, 1.05]
+  grid_vx: [2.0, 12.0, 0.5]
+  grid_vz: [-3.0, 6.0, 0.5]
+launcher:
+  bounce_x_range: [1.00, 1.40]
+  cross_z_range: [1.00, 1.10]
+  grid_vx: [-12.0, -2.0, 0.5]
+  grid_vz: [-3.0, 6.0, 0.5]
+
+# ---- shot strategy for flat drives (hitter's frame) ----
+strategy:
+  coop_z: 1.054                   # cooperative crossing height (rally_flat.yaml)
+  coop_d: 0.8                     # cooperative bounce distance past the net (rally_flat.yaml)
+  z_range: [0.95, 1.20]           # m [assumed] crossing height at the opponent's plane, around coop_z (lob game: 0.80-1.20 around 0.918)
+  d_range: [0.50, 1.20]           # m [assumed] bounce past the net: short to deep (flat family 0.6-1.0; table half 1.37 m)
+
+# ---- the earlier CEM policy learned LOB actions: not a meaningful explorer or opponent in this game ----
+# (configs are deep-merged, so an inherited key is switched off with weight 0, not by leaving it out)
+collect:
+  mix: {explore_random: 0.5, explore_coop: 0.5, explore_cem: 0.0}
+ppo:
+  league: {self: 0.40, past: 0.40, cooperative: 0.10, random: 0.10, cem: 0.0}
