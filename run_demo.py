@@ -1,49 +1,102 @@
-"""Single entry point for the course demonstration; existing script arguments remain available."""
+"""One-click course demonstration (double-click run_demo.bat on Windows, run_demo.sh on macOS/Linux; both call this).
+
+    python run_demo.py                  # all three demos in a row; MP4s in results/demo/, opened when finished
+    python run_demo.py juggle           # one demo: juggle | rally | learned
+    python run_demo.py rally --viewer   # interactive MuJoCo viewer instead of a video (on macOS run with mjpython)
+
+The demos use short budgets (config/demo_*.yaml, a few points) so they finish in minutes on a laptop CPU.
+The full experiments and their commands are listed in README.md.
+"""
 
 from __future__ import annotations
 
-import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
-import runpy
-import sys
 
 ROOT = Path(__file__).resolve().parent
-DEMOS = {"juggle": "juggle.py", "rally": "two_robot_rally.py"}
+OUT = ROOT / "results" / "demo"
+
+
+@dataclass(frozen=True)
+class Demo:
+    title: str
+    script: str          # in scripts/
+    args: tuple          # script options (paths relative to ROOT)
+    modules: tuple       # Python packages the demo imports
+
+
+CORE = ("numpy", "scipy", "yaml", "mujoco", "openarm_mujoco", "matplotlib", "imageio")
+DEMOS = {
+    "juggle": Demo("Paddle juggling: noisy ball sensing + EKF, heuristic hitting law, computed-torque arm",
+                   "juggle.py", ("--config", "config/demo_juggle.yaml", "--tag", "demo", "--video-duration", "15"),
+                   CORE),
+    "rally": Demo("Two robots, flat-drive rally: MPC swings, sideways rails (cooperative controller)",
+                  "two_robot_rally.py", ("--config", "config/demo_rally.yaml", "--tag", "demo_rally",
+                                         "--skip-stats", "--video-hits", "12"), CORE + ("casadi",)),
+    "learned": Demo("Learned self-play agent (PPO) vs the hand-designed controller, flat drives",
+                    "play_learned.py", ("--points", "2"), CORE + ("casadi", "torch")),
+}
+
+
+def missing_modules(names) -> list[str]:
+    return [name for name in names if find_spec(name) is None]
+
+
+def open_file(path: Path) -> None:
+    """Show a finished video with the system's default player (skipped where there is no desktop)."""
+    if sys.platform == "win32":
+        os.startfile(path)                                   # noqa: S606 (local file we just wrote)
+    elif sys.platform == "darwin":
+        subprocess.run(["open", str(path)], check=False)
+    elif shutil.which("xdg-open") and os.environ.get("DISPLAY"):
+        subprocess.run(["xdg-open", str(path)], check=False)
+
+
+def run(name: str, extra: list[str], open_video: bool) -> int:
+    demo = DEMOS[name]
+    missing = missing_modules(demo.modules)
+    if missing:
+        print("Missing packages for this demo: " + ", ".join(missing), file=sys.stderr)
+        print(f'Install with: "{sys.executable}" -m pip install -r "{ROOT / "requirements-demo.txt"}"', file=sys.stderr)
+        return 2
+    video = None if "--viewer" in extra else OUT / f"{name}.mp4"
+    cmd = [sys.executable, str(ROOT / "scripts" / demo.script), *demo.args, *extra]
+    if video:
+        cmd += ["--video", str(video)]
+    env = os.environ.copy()
+    if sys.platform.startswith("linux") and "DISPLAY" not in env:
+        env.setdefault("MUJOCO_GL", "egl")           # headless Linux: offscreen rendering (Windows/macOS: MuJoCo default)
+    print(f"\n=== {name}: {demo.title}", flush=True)
+    t0 = time.time()
+    code = subprocess.run(cmd, cwd=ROOT, env=env, check=False).returncode   # own process: safe for worker pools
+    print(f"=== {name}: {'done' if code == 0 else f'FAILED (exit {code})'} in {time.time() - t0:.0f} s"
+          + (f" -> {video}" if video and code == 0 else ""), flush=True)
+    if code == 0 and video and open_video:
+        open_file(video)
+    return code
 
 
 def main(argv=None) -> int:
+    """Usage: run_demo.py [juggle|rally|learned|all] [--no-open] [options passed to the demo script(s)]."""
     argv = list(sys.argv[1:] if argv is None else argv)
-    ap = argparse.ArgumentParser(description=__doc__, epilog="Examples: python run_demo.py juggle --true-state; "
-                                 "python run_demo.py rally; append script options such as --video PATH or --config PATH.")
-    ap.add_argument("demo", choices=DEMOS, help="short seeded juggling or two-robot MPC demonstration")
-    if not argv or argv[0] in ("-h", "--help"):
-        ap.print_help()
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__)
         return 0
-    choice = ap.parse_args(argv[:1]).demo
-    modules = ["numpy", "scipy", "yaml", "mujoco", "openarm_mujoco", "matplotlib"]
-    if choice == "rally":
-        modules.append("casadi")
-    if "--video" in argv:
-        modules.append("imageio")
-    missing = [name for name in modules if find_spec(name) is None]
-    if missing:
-        print("Missing demo dependencies: " + ", ".join(missing), file=sys.stderr)
-        print(f'Install with: "{sys.executable}" -m pip install -r "{ROOT / "requirements-core.txt"}"', file=sys.stderr)
+    name = argv.pop(0) if argv and not argv[0].startswith("-") else "all"     # the demo name can only come first
+    if name not in (*DEMOS, "all"):
+        print(f"unknown demo '{name}'; choose from: {', '.join(DEMOS)}, all", file=sys.stderr)
         return 2
-    script = ROOT / "scripts" / DEMOS[choice]
-    config = ROOT / "config" / f"demo_{choice}.yaml"
-    # The original scripts resolve model/config assets from REPO, not the current directory.
-    (ROOT / "results").mkdir(parents=True, exist_ok=True)
-    old_argv = sys.argv
-    sys.argv = [str(script), "--config", str(config), "--tag", f"demo_{choice}", *argv[1:]]
-    try:
-        runpy.run_path(str(script), run_name="__main__")
-    except SystemExit as exc:
-        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
-    finally:
-        sys.argv = old_argv
-    return 0
+    open_video = "--no-open" not in argv
+    extra = [a for a in argv if a != "--no-open"]                           # everything else goes to the script(s)
+    OUT.mkdir(parents=True, exist_ok=True)
+    names = list(DEMOS) if name == "all" else [name]
+    return max(run(n, extra, open_video) for n in names)
 
 
 if __name__ == "__main__":

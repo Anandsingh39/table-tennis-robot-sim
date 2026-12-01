@@ -1,0 +1,4 @@
+# Everything the one-click demo needs (run_demo.bat / run_demo.sh install this into .venv on the first run).
+# PyTorch is only used to run the trained policy (CPU is enough); on Linux the launcher installs the CPU build.
+-r requirements-core.txt
+torch==2.12.1

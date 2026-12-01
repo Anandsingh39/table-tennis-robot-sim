@@ -44,3 +44,4 @@ MUJOCO_LOG.TXT
 !results/rl_best_effort_summary.md
 !results/mpc_formulation.md
 !results/rl_best_effort_point.mp4
+.venv-demo/

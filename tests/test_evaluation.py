@@ -157,20 +157,28 @@ class WorkerAndCommandTests(unittest.TestCase):
     def test_launcher_explains_missing_dependencies(self):
         error = io.StringIO()
         with patch.object(run_demo, "find_spec", return_value=None), redirect_stderr(error):
-            self.assertEqual(run_demo.main(["rally"]), 2)
-        self.assertIn("requirements-core.txt", error.getvalue())
+            self.assertEqual(run_demo.main(["rally", "--no-open"]), 2)
+        self.assertIn("requirements-demo.txt", error.getvalue())
         self.assertIn("mujoco", error.getvalue())
 
-    def test_launcher_dispatches_absolute_paths_and_restores_argv(self):
-        captured = []
-        before = sys.argv
+    def test_launcher_runs_each_demo_in_its_own_process(self):
+        done = NS(returncode=0)
         with patch.object(run_demo, "find_spec", return_value=object()), \
-                patch.object(run_demo.runpy, "run_path", side_effect=lambda *a, **kw: captured.append(list(sys.argv))) as run:
-            self.assertEqual(run_demo.main(["rally", "--max-hits", "2"]), 0)
-        self.assertTrue(Path(run.call_args.args[0]).is_absolute())
-        self.assertEqual(captured[0][-2:], ["--max-hits", "2"])
-        self.assertTrue(Path(captured[0][2]).is_absolute())
-        self.assertIs(sys.argv, before)
+                patch.object(run_demo.subprocess, "run", return_value=done) as run:
+            self.assertEqual(run_demo.main(["--no-open", "--max-hits", "2"]), 0)
+        commands = [c.args[0] for c in run.call_args_list]
+        self.assertEqual(len(commands), len(run_demo.DEMOS))                 # default = all demos
+        for cmd, demo in zip(commands, run_demo.DEMOS.values()):
+            self.assertEqual(cmd[0], sys.executable)
+            self.assertTrue(Path(cmd[1]).is_absolute() and cmd[1].endswith(demo.script))
+            self.assertIn("--max-hits", cmd)                                  # extra options are passed through
+            self.assertEqual(cmd[-2], "--video")                              # every demo writes a video
+
+    def test_launcher_viewer_replaces_video(self):
+        with patch.object(run_demo, "find_spec", return_value=object()), \
+                patch.object(run_demo.subprocess, "run", return_value=NS(returncode=0)) as run:
+            run_demo.main(["juggle", "--viewer"])
+        self.assertNotIn("--video", run.call_args.args[0])
 
     def test_worker_no_hits_and_npz_logs(self):
         cfg = load_config(REPO / "config" / "demo_rally.yaml")

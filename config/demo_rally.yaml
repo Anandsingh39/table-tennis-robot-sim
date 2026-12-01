@@ -1,6 +1,6 @@
-# Short demonstration only; use rally2.yaml or rally_rail.yaml for full experiments.
-extends: rally2.yaml
+# Short demonstration only: the flat-drive rally (human-like drives, rails). Full experiments: rally_flat.yaml.
+extends: rally_flat.yaml
 e2:
   rallies: 1                     # [demo budget] one seeded trial, not a statistical performance claim
-  max_hits: 6                    # [demo budget] show each robot returning the ball three times
+  max_hits: 12                   # [demo budget] six returns per robot
   workers: 1                     # [demo budget] avoid launching a CPU-sized process pool on a laptop
