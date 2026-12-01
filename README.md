@@ -1,66 +1,66 @@
 # Table tennis robot simulation
 
-MAE 547 course project by Anandsingh Chauhan. OpenArm v2 arms with paddles in
-MuJoCo: heuristic ball juggling, two-robot cooperative MPC rallies, and optional
-self-play shot strategies. Camera perception is not required.
+MAE 547 course project by Anandsingh Chauhan (individual). OpenArm v2 arms with
+paddles in MuJoCo: ball juggling with a heuristic hitting law, two-robot rallies
+with MPC swings, and a self-play reinforcement-learning shot strategy.
+Camera perception is not required: controllers see the simulator's ball position
+plus specified Gaussian noise (σ = 2 mm per axis at 200 Hz).
 
-## Setup
+## Quick start: one click (instructor's laptop)
 
-Use Python 3.10 or newer in a virtual environment. From the repository root:
+1. Install **Python 3.10 or newer, 64-bit**, from https://www.python.org
+   (Windows: tick "Add python.exe to PATH").
+2. Run the launcher for your system:
+   - **Windows:** double-click `run_demo.bat`
+   - **macOS:** double-click `run_demo.command` (or run `bash run_demo.sh` in Terminal)
+   - **Linux:** `bash run_demo.sh`
+3. The **first run** creates a private environment `.venv-demo/` and installs the
+   packages, CPU only (about 5 minutes, once). Then three demos run in a row and
+   each video opens when it is ready (files in `results/demo/`):
+
+| Demo | What it shows | Time on a laptop CPU |
+|---|---|---|
+| `juggle` | one arm juggles with noisy sensing + EKF and the heuristic hitting law | ~15 s |
+| `rally` | two arms on rails exchange flat drives, every swing an MPC solution | ~35 s |
+| `learned` | the trained self-play policy plays 2 points against the hand-designed controller; prints the score | ~5–8 min |
+
+The trained policy is included (`trained/flat_selfplay_policy.pt`), so nothing is
+retrained. To run one demo, or to watch it in MuJoCo's interactive viewer instead
+of a video:
+
+```bash
+run_demo.bat rally                 # Windows (macOS/Linux: bash run_demo.sh rally)
+run_demo.bat juggle --viewer       # interactive window (on macOS the viewer needs mjpython)
+.venv-demo/bin/python scripts/play_learned.py --points 10   # evaluate the policy on more points
+```
+
+The launcher was tested from a fresh clone in a clean environment.
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `tt/` | the simulation and control modules, one file per block of the architecture: `model.py` (M1 scene/robot), `aero.py` (M2 ball flight), `contact.py` (M3 impulse contact), `sensing.py` (M4 noise + EKF), `predictor.py` (M5), `juggle_law.py` (M6), `kinematics.py` / `planner.py` (M7 IK + quintic), `control.py` (M8 computed torque), `metrics.py` (M9); rally: `mpc.py`, `fk_casadi.py`, `shot.py`, `rally2.py`; self-play: `strategy.py`, `game_model.py`, `selfplay_ppo.py`, `ppo_policy.py` |
+| `scripts/` | every experiment: juggling, Monte Carlo, rallies, self-play collection/training/evaluation, figures, videos |
+| `config/` | all parameters (YAML), each with its source; experiment configs extend `default.yaml` |
+| `trained/` | the trained self-play policy |
+| `tests/` | unit and integration tests (`python -m pytest`) |
+| `results/` | result summaries, figures and videos used in the presentation |
+
+## Manual setup (development)
+
+Use Python 3.10 or newer in a virtual environment:
 
 ```bash
 python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -r requirements-demo.txt   # simulation + trained-policy evaluation
+python -m pip install -r requirements.txt        # everything, incl. training and tests
 ```
 
-Activate with `source .venv/bin/activate` on Linux/macOS, or
-`.venv\Scripts\activate` in Windows Command Prompt. Then install the simulation
-and evaluation dependencies:
-
-```bash
-python -m pip install -r requirements-core.txt
-```
-
-This retains the project's existing MuJoCo, OpenArm and CasADi version pins.
-The OpenArm package supplies the robot meshes; a separate model download is not
-needed. PyTorch is **not needed for juggling or MPC rallies**. The original full
-stack, including optional RL and development dependencies, remains available with
-`python -m pip install -r requirements.txt`.
-
-## Run the course demonstration
-
-```bash
-python run_demo.py juggle --true-state
-python run_demo.py juggle
-python run_demo.py rally
-```
-
-The first command uses true ball states. The second uses the configured noisy
-position sensor and EKF. Juggling demos stop at 30 completed flights and exclude
-the first five from steady-state demo metrics. The rally demo runs one seeded
-trial capped at six alternating hits with one worker. These short demonstrations
-are not the full statistical evaluation. The settings live in
-`config/demo_juggle.yaml` and `config/demo_rally.yaml`.
-
-Arguments after the demo name are forwarded to the underlying script, including
-`--config` overrides. Defaults write `results/juggle_demo_juggle.*` or
-`results/demo_rally_*`. Existing final-result files are not regenerated by these
-commands. The launcher also works when called by its absolute path from another
-working directory.
-
-For an interactive window, append `--viewer`. For the rally, use
-`python run_demo.py rally --skip-stats --viewer --video-hits 6` to run only the
-preview. On macOS use `mjpython` for interactive MuJoCo windows.
-
-On a headless Linux machine, choose a rendering backend **before** starting
-Python: `export MUJOCO_GL=egl` for an available EGL renderer, or
-`export MUJOCO_GL=osmesa` with the required OSMesa libraries installed. Numerical
-evaluation does not require a display. For example:
-
-```bash
-python run_demo.py rally --skip-stats --video results/demo_rally.mp4 --video-hits 6
-python run_demo.py rally --skip-stats --snapshot results/demo_start.png --video-hits 6
-python run_demo.py juggle --true-state --video results/demo_juggle.mp4
-```
+On a headless Linux machine choose a renderer before starting Python:
+`export MUJOCO_GL=egl` (GPU) or `export MUJOCO_GL=osmesa` (CPU). The launcher does
+this automatically.
 
 ## Architecture and model assumptions
 

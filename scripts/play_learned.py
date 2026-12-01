@@ -84,20 +84,20 @@ def main() -> None:
     args = ap.parse_args()
     if not args.policy.exists():
         ap.error(f"trained policy not found: {args.policy}")
-    tmp = Path(tempfile.mkdtemp(prefix="tt_points_")) if args.video else None
-    jobs = [(i, args.policy, tmp / f"point_{i:02d}.mp4" if tmp else None) for i in range(args.points)]
-    with ProcessPoolExecutor(min(args.workers, args.points)) as ex:
-        results = sorted(ex.map(play, jobs))
-    wins = sum(w == s for _, s, w, *_ in results)
-    losses = sum(w is not None and w != s for _, s, w, *_ in results)
-    print(f"{'point':>5} {'learned':>8} {'winner':>8} {'hits':>5}  how it ended")
-    for i, side, winner, fault, hits, _ in results:
-        who = "draw" if winner is None else ("learned" if winner == side else "coop")
-        print(f"{i + 1:>5} {side:>8} {who:>8} {hits:>5}  {fault}")
-    print(f"learned agent vs cooperative: {wins} wins, {losses} losses, {len(results) - wins - losses} draws")
-    if args.video:
-        args.video.parent.mkdir(parents=True, exist_ok=True)
-        film(results, args.video)
+    with tempfile.TemporaryDirectory(prefix="tt_points_") as tmp:          # per-point clips, deleted afterwards
+        clips = [Path(tmp) / f"point_{i:02d}.mp4" if args.video else None for i in range(args.points)]
+        with ProcessPoolExecutor(min(args.workers, args.points)) as ex:
+            results = sorted(ex.map(play, [(i, args.policy, clips[i]) for i in range(args.points)]))
+        wins = sum(w == s for _, s, w, *_ in results)
+        losses = sum(w is not None and w != s for _, s, w, *_ in results)
+        print(f"{'point':>5} {'learned':>8} {'winner':>8} {'hits':>5}  how it ended")
+        for i, side, winner, fault, hits, _ in results:
+            who = "draw" if winner is None else ("learned" if winner == side else "coop")
+            print(f"{i + 1:>5} {side:>8} {who:>8} {hits:>5}  {fault}")
+        print(f"learned agent vs cooperative: {wins} wins, {losses} losses, {len(results) - wins - losses} draws")
+        if args.video:
+            args.video.parent.mkdir(parents=True, exist_ok=True)
+            film(results, args.video)
 
 
 if __name__ == "__main__":
