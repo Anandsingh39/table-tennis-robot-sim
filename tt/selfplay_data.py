@@ -84,6 +84,9 @@ def stack(transitions: list[dict], obs_size: int | None = None, **meta) -> dict:
 
 
 def read_shards(paths, cfg=None) -> dict:
+    """Load and concatenate transition shards, checking they were recorded with the current controller (signature)
+    and observation size.
+    """
     from tt.selfplay_protocol import require_compatible
     from tt.strategy import observation_size
 

@@ -56,6 +56,7 @@ def write_json(path: Path, value) -> None:
 
 
 def describe(values) -> dict:
+    """Count, missing, mean, std, median and range of the finite values (None when empty)."""
     a = np.asarray(values, dtype=float).reshape(-1)
     good = a[np.isfinite(a)]
     return dict(count=int(good.size), missing=int(a.size - good.size),
@@ -87,6 +88,7 @@ def _pool(runs: list[dict], key: str) -> np.ndarray:
 
 
 def timing_stats(values, budget: float) -> dict:
+    """describe() plus how many values exceed a time budget [s] (e.g. MPC solves vs the 50 Hz period)."""
     if not math.isfinite(budget) or budget <= 0:
         raise ValueError("Timing budget must be positive and finite")
     a = np.asarray(values, dtype=float).reshape(-1)
@@ -110,6 +112,7 @@ def summarize_rallies(runs: list[dict], cap: int, target: int, mpc_period: float
     n = len(runs)
 
     def rate(k):
+        """Count, fraction and 95% Wilson interval of k successes out of n trials."""
         return dict(count=int(k), trials=n, fraction=k / n, wilson_95=wilson_interval(k, n))
 
     solve_log = [entry for r in completed for entry in r.get("solve_log", [])]
@@ -167,6 +170,7 @@ def paired_comparison(baseline: list[dict], changed: list[dict], target: int) ->
 def experiment_metadata(cfg: dict, config_path: Path, repo: Path, cap: int, workers: int = 1) -> dict:
     """Fingerprint effective parameters, implementation, and installed numerical dependencies for resume."""
     def digest(value):
+        """SHA-256 of a JSON-serialised value (stable key order)."""
         return hashlib.sha256(json.dumps(json_value(value), sort_keys=True, allow_nan=False).encode()).hexdigest()
 
     source = hashlib.sha256()
@@ -182,6 +186,7 @@ def experiment_metadata(cfg: dict, config_path: Path, repo: Path, cap: int, work
             versions[name] = None
 
     def git(*args):
+        """Output of a git command in the repository, or None if git is unavailable."""
         try:
             p = subprocess.run(["git", *args], cwd=repo, text=True, capture_output=True, timeout=5)
             return p.stdout.strip() if p.returncode == 0 else None

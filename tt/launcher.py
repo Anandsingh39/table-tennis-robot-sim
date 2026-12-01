@@ -19,6 +19,7 @@ from tt.predictor import BallPredictor, TableBounce
 
 @dataclass
 class Launch:
+    """A sampled serve: initial ball state, where it bounces, and where it crosses the hitting plane."""
     pos: np.ndarray
     vel: np.ndarray
     x_bounce: float
@@ -26,6 +27,9 @@ class Launch:
 
 
 class Launcher:
+    """Ball launcher (stand-in opponent / serve machine): finds initial velocities that bounce once at a chosen
+    point and cross the robot's hitting plane at a chosen (y, z).
+    """
     def __init__(self, cfg: dict, predictor: BallPredictor, table: TableBounce, x_plane: float):
         self.lc = cfg["launcher"]
         self.pred, self.table, self.x_plane = predictor, table, x_plane
@@ -81,6 +85,9 @@ class Launcher:
         return [c[2] for c in sorted(c for c in cands if c[1] <= v_min + lc["speed_slack"])]
 
     def sample(self, rng: np.random.Generator) -> Launch:
+        """Draw a random target (bounce x, crossing y, z) and solve for the launch velocity; retries until a legal
+        single-bounce serve is found.
+        """
         lc = self.lc
         for _ in range(lc["max_tries"]):
             pos = np.array([lc["x"], rng.uniform(*lc["y_range"]), lc["z"]])

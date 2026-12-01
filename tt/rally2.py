@@ -37,6 +37,7 @@ from tt.sim import make_sim
 
 @dataclass
 class RallyRun:
+    """Result of one two-robot rally: logs, hits, bounces, shots, MPC statistics and how it ended."""
     logs: dict
     hits: list                    # (player, ContactEvent)
     bounces: list                 # ContactEvents on the table
@@ -114,9 +115,13 @@ def run_rally(cfg: dict, seed: int, max_hits: int | None = None, video=None, vie
     code = {"WAIT": 0, "SWING": 1, "RETURN": 2}
 
     def own_half(name, x):
+        """True if x is on the given player's half of the table."""
         return (x - x_mid) * players[name].sign < 0
 
     def control(m, d):
+        """Per-step callback: referee the rally (legal bounces, faults), run both players' planners at the planning
+        rate, apply computed torque to both arms (and rails).
+        """
         t = d.time
         p, v, w = aero.ball_state(d)
         if t + 1e-9 >= st["next_tick"]:

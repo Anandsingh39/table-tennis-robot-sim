@@ -42,15 +42,18 @@ class League:
         self.device = device
 
     def add_snapshot(self):
+        """Freeze a copy of the current policy as a future opponent."""
         snap = copy.deepcopy(self.ac).eval()
         for p in snap.parameters():
             p.requires_grad_(False)
         self.snaps.append(snap)
 
     def names(self):
+        """Names of all league opponents: self, fixed baselines, snapshots."""
         return ["self"] + list(FIXED) + [f"snap{i}" for i in range(len(self.snaps))]
 
     def act(self, kind: str, obs, deterministic=False):
+        """Actions of one league member for a batch of observations (normalised to [0, 1])."""
         n = obs.shape[0]
         if kind == "self":
             return self.ac.act(obs, deterministic)
@@ -83,6 +86,9 @@ class League:
 
 @dataclass
 class Rollout:
+    """Learner decisions of one batch of self-play games: observations, actions, log-probabilities, advantages,
+    returns and point results.
+    """
     obs: torch.Tensor          # [M, 7] learner decisions
     u: torch.Tensor            # [M, 4]
     logp: torch.Tensor         # [M]
@@ -192,6 +198,9 @@ def play(model: GameModel, league: League, learner_kind: str, opp_kinds: np.ndar
 
 
 def ppo_update(ac: ActorCritic, opt, ro: Rollout, cfg: dict) -> dict:
+    """Clipped-PPO update: normalised advantages, `epochs` passes of minibatches, loss = policy (clipped ratio) +
+    value + entropy terms, gradient clipping. Returns mean loss statistics.
+    """
     pc = cfg["ppo"]
     adv = (ro.adv - ro.adv.mean()) / (ro.adv.std() + 1e-8)
     n = len(adv)

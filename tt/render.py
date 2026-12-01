@@ -15,11 +15,13 @@ import mujoco
 
 
 def check_gl() -> None:
+    """Warn if no offscreen OpenGL backend is selected (headless servers need egl or osmesa)."""
     if os.environ.get("MUJOCO_GL") not in ("egl", "osmesa", "glfw"):
         warnings.warn("MUJOCO_GL is not set; on a headless server use `export MUJOCO_GL=egl` (GPU) or osmesa.")
 
 
 def free_camera(cfg: dict) -> mujoco.MjvCamera:
+    """Free camera from the config's render section (look-at point, distance, angles)."""
     rc = cfg["render"]
     cam = mujoco.MjvCamera()
     cam.type = mujoco.mjtCamera.mjCAMERA_FREE
@@ -29,6 +31,7 @@ def free_camera(cfg: dict) -> mujoco.MjvCamera:
 
 
 def snapshot(m: mujoco.MjModel, d: mujoco.MjData, cfg: dict, path: str | Path) -> Path:
+    """Render one PNG of the current state with the config camera."""
     import imageio.v3 as iio
 
     check_gl()
@@ -62,12 +65,14 @@ class VideoRecorder:
         self.t_next = 0.0
 
     def maybe_capture(self, d: mujoco.MjData) -> None:
+        """Grab a frame if the next frame time has been reached."""
         if d.time + 1e-9 >= self.t_next:
             self.renderer.update_scene(d, camera=self.cam)
             self.writer.append_data(self.renderer.render())
             self.t_next += self.dt_frame
 
     def close(self) -> None:
+        """Finish the video file and free the renderer."""
         self.writer.close()
         self.renderer.close()
 

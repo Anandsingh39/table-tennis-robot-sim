@@ -11,6 +11,9 @@ if TYPE_CHECKING:
 
 
 def juggle_metrics(run: JuggleRun, cfg: dict) -> dict:
+    """Juggling metrics from a run's logs: bounces, apex height error, impact dispersion, timing error vs the last
+    plan, peak torque (transient bounces excluded).
+    """
     jc = cfg["juggle"]
     center = np.asarray(cfg["hit"]["center"][:2], float)
     t = run.logs["t"]
@@ -89,6 +92,7 @@ def estimator_metrics(run: JuggleRun, cfg: dict, tti_bins: np.ndarray) -> dict:
     ev_obs = ev_t[ev_t + window <= t[-1]]          # impacts followed by a full detection window before the run ended
 
     def hits(te):
+        """Detections that fall inside the window around one true impact time."""
         return det[(det >= te - early) & (det < te + window)]
 
     delays = np.array([hits(te).min() - te for te in ev_obs if hits(te).size])

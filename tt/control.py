@@ -43,6 +43,9 @@ def computed_torque(m: mujoco.MjModel, d: mujoco.MjData, ids: SceneIds, q_d: np.
 
 def gravity_comp_pd(m: mujoco.MjModel, d: mujoco.MjData, ids: SceneIds, q_des: np.ndarray,
                     kp: np.ndarray, kd: np.ndarray) -> np.ndarray:
+    """Gravity compensation + joint PD: tau = bias forces + Kp (q_des - q) - Kd qd, clipped to the motor torque
+    limits (used to hold a pose, Phase 1).
+    """
     q = d.qpos[ids.arm_qpos]
     qd = d.qvel[ids.arm_dof]
     tau = d.qfrc_bias[ids.arm_dof] + kp * (q_des - q) - kd * qd

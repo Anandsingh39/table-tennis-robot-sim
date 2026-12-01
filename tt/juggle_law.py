@@ -56,6 +56,9 @@ def flight_time(v_z: float, params: AeroParams, dt: float) -> float:
 
 @dataclass
 class ImpactTargetingLaw:
+    """Heuristic juggling law (mirror-law style): choose v_out (apex height, steer to the centre), then the paddle
+    normal and normal speed follow from the impact model.
+    """
     e: float                 # nominal paddle restitution
     center_xy: np.ndarray    # juggling centre c
     v_z: float               # outgoing vertical speed for the apex target
@@ -65,6 +68,9 @@ class ImpactTargetingLaw:
 
     @classmethod
     def from_config(cls, cfg: dict, params: AeroParams, dt: float) -> "ImpactTargetingLaw":
+        """Law parameters from the config: drag-corrected launch speed for the apex, flight time back to the impact
+        height, centring gain, tilt limit.
+        """
         jc = cfg["juggle"]
         v_z = launch_speed_for_apex(jc["apex_height"], params.k_d, -params.gravity[2])
         return cls(e=cfg["contact"]["paddle_restitution"], center_xy=np.asarray(cfg["hit"]["center"][:2], float),
@@ -72,6 +78,9 @@ class ImpactTargetingLaw:
                    max_tilt=np.deg2rad(jc["max_tilt_deg"]))
 
     def v_out(self, p_star: np.ndarray, v_in: np.ndarray) -> np.ndarray:
+        """Desired outgoing velocity: v_xy = k_c (c - p*_xy) / T, v_z for the apex; the horizontal part of (v_out -
+        v_in) is saturated to the maximum paddle tilt.
+        """
         v_xy = self.k_c * (self.center_xy - p_star[:2]) / self.T
         dv = np.array([v_xy[0] - v_in[0], v_xy[1] - v_in[1], self.v_z - v_in[2]])
         dv_h_max = np.tan(self.max_tilt) * dv[2]
@@ -108,6 +117,7 @@ class PDTiltLaw:
 
     @classmethod
     def from_config(cls, cfg: dict, params: AeroParams, dt: float) -> "PDTiltLaw":
+        """PD-tilt comparison law; default gains equivalent to the impact-targeting law."""
         it = ImpactTargetingLaw.from_config(cfg, params, dt)
         jc = cfg["juggle"]
         g, k, h = -params.gravity[2], params.k_d, jc["apex_height"]
@@ -155,10 +165,14 @@ def grip_paddle_command(v_in, w_in, v_out, w_des, e_n, e_t, e_s, mass, radius, i
         s0 = float((v_out @ n0 + e_n * (v_in @ n0)) / (1.0 + e_n))
 
     def nvec(a):
+        """Unit normal from two tilt angles (about the y and x axes)."""
         th, ph = a
         return np.array([np.sin(th) * np.cos(ph), -np.sin(ph), np.cos(th) * np.cos(ph)])
 
     def res(x):
+        """Residual of the grip-rubber impact: outgoing velocity error and (scaled) spin error, for the root find
+        over paddle tilt and contact velocity.
+        """
         n = nvec(x[:2])
         vo, wo = impact_grip(v_in, w_in, n, x[2:], e_n, e_t, e_s, mass, radius, inertia)
         dw = wo - w_des

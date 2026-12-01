@@ -29,6 +29,7 @@ from tt.sim import Sim
 
 @dataclass
 class PlanRecord:
+    """One juggling plan (for logging): prediction, desired outgoing velocity, paddle command."""
     t: float            # when the plan was made
     t_hit: float        # planned impact time
     p_star: np.ndarray  # predicted ball centre at impact
@@ -40,6 +41,9 @@ class PlanRecord:
 
 @dataclass
 class Juggler:
+    """Juggling state machine (M5-M7): APPROACH = re-plan the stroke at 100 Hz until the freeze time, POST = follow
+    through and return to the ready pose until the next ball is predicted.
+    """
     sim: Sim
     cfg: dict
     params: AeroParams              # nominal ball model used by predictor and law
@@ -63,9 +67,13 @@ class Juggler:
         self.scratch = mujoco.MjData(self.sim.m)
 
     def desired(self, t: float):
+        """Desired joint state (q, qd, qdd) at time t from the current trajectory."""
         return self.traj(t)
 
     def tick(self, t: float, pos, vel, spin) -> None:
+        """Planning step: predict the next impact, apply the hitting law, solve IK and re-plan the quintic stroke
+        (skipped inside the freeze window before impact).
+        """
         jc, pl = self.cfg["juggle"], self.cfg["planner"]
         if self.state == "APPROACH" and t >= self.t_hit:
             self.state = "POST"

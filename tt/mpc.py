@@ -44,6 +44,9 @@ IMPACT_MODES = ("equality", "tolerance", "soft")
 
 @dataclass
 class SwingPlan:
+    """Solution of one swing OCP: node times, joint states and accelerations; callable as a trajectory (q, qd, qdd
+    at time t).
+    """
     t0: float
     h: np.ndarray            # (N,) interval lengths
     q: np.ndarray            # (N+1, n)
@@ -58,14 +61,17 @@ class SwingPlan:
 
     @property
     def usable(self) -> bool:
+        """True if the plan can be executed (converged, or a best-effort fallback)."""
         return self.success or self.best_effort
 
     @property
     def t_hit(self) -> float:
+        """Planned impact time (end of the pre-impact intervals)."""
         return self.t0 + float(self.h[:self.n_pre].sum())
 
     @property
     def t_end(self) -> float:
+        """End of the follow-through (robot at rest)."""
         return self.t0 + float(self.h.sum())
 
     def __call__(self, t: float):
@@ -119,6 +125,10 @@ class _Problem:
 
 
 class SwingMPC:
+    """Swing MPC after Nguyen et al. [4]: CasADi/IPOPT problem over joint states with piecewise-constant
+    accelerations, exact impact constraints on the paddle (position, normal, normal speed) via symbolic FK,
+    joint/speed/acceleration limits, re-solved with warm start.
+    """
     def __init__(self, m: mujoco.MjModel, ids: SceneIds, cfg: dict, q_ready: np.ndarray):
         mc = cfg["mpc"]
         self.N1, self.N2 = mc["n_pre"], mc["n_post"]

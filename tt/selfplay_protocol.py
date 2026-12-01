@@ -14,6 +14,10 @@ from tt.strategy import observation_size
 
 
 def controller_signature(cfg: dict) -> str:
+    """Hash of everything that defines the game the data come from (physics/controller config, observation and
+    action spaces, package versions, controller source code); data and models from another controller are
+    refused.
+    """
     sections = ("physics", "robot", "paddle", "ball", "aero", "contact", "table", "hit", "ready_pose",
                 "planner", "control", "shot", "rally", "mpc", "coop", "opponent", "mismatch")
     parameters = {name: cfg.get(name) for name in sections}
@@ -39,6 +43,7 @@ def controller_signature(cfg: dict) -> str:
 
 
 def require_compatible(stored: str | None, cfg: dict, label: str) -> None:
+    """Raise if stored data / a model was recorded with a different controller signature."""
     modern = observation_size(cfg) != 7 or cfg.get("rally", {}).get("adaptation", {}).get("enabled", False)
     if stored is None and not modern:
         return                              # original unversioned legacy checkpoints remain usable
@@ -48,6 +53,7 @@ def require_compatible(stored: str | None, cfg: dict, label: str) -> None:
 
 
 def match_statistics(results: list[dict]) -> dict:
+    """Wins, losses, draws, errors and score of a match (sides alternate point by point)."""
     wins = losses = draws = errors = truncated = 0
     hits = []
     for i, result in enumerate(results):

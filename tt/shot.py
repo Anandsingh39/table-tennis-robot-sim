@@ -49,6 +49,9 @@ def height_at_x(params: AeroParams, pos, vel, x: float, dt: float, t_max: float)
 
 @dataclass
 class ShotPlan:
+    """A return shot (E1): outgoing ball velocity, flight time, paddle normal and normal speed, tilt and net
+    clearance.
+    """
     v_out: np.ndarray
     T: float
     n: np.ndarray            # paddle normal
@@ -59,6 +62,9 @@ class ShotPlan:
 
 
 class ReturnShot:
+    """E1 shot law: outgoing velocity that lands the ball on a target point, solved by Newton shooting with the ball
+    model; paddle command from the impact model.
+    """
     def __init__(self, cfg: dict, params: AeroParams, sign: float = 1.0):
         """sign = +1 for the robot at the near end (hits toward +x), -1 for the far-end robot."""
         sc, tc = cfg["shot"], cfg["table"]
@@ -75,6 +81,7 @@ class ReturnShot:
         self.max_tilt = cfg["workspace_scan"]["max_tilt_deg"]
 
     def solve_velocity(self, p_hit, target_xy, T: float, v0=None) -> tuple[np.ndarray, float]:
+        """Newton shooting for the launch velocity that reaches target_xy on the table after flight time T."""
         target = np.array([target_xy[0], target_xy[1], self.z_land])
         g = self.p.gravity
         v = (target - p_hit - 0.5 * g * T ** 2) / T if v0 is None else np.asarray(v0, float).copy()
@@ -111,6 +118,9 @@ class ReturnShot:
 
 @dataclass
 class CoopPlan:
+    """A rally shot (E2): outgoing velocity, paddle normal / speed / velocity, spin, tilt, bounce distance and
+    flight time.
+    """
     v_out: np.ndarray
     n: np.ndarray
     speed: float             # paddle normal speed

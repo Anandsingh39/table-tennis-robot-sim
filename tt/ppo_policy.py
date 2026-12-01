@@ -16,10 +16,14 @@ from tt.selfplay_data import N_ACT
 
 
 def mlp(n_in, hidden, n_out):
+    """Two-hidden-layer tanh MLP."""
     return nn.Sequential(nn.Linear(n_in, hidden), nn.Tanh(), nn.Linear(hidden, hidden), nn.Tanh(), nn.Linear(hidden, n_out))
 
 
 class ActorCritic(nn.Module):
+    """PPO actor-critic: Beta distribution over the 4 normalised shot actions in [0, 1] and a value head;
+    observations normalised with stored mean/std.
+    """
     def __init__(self, obs_mean, obs_std, act_lo, act_hi, hidden: int = 256):
         super().__init__()
         self.n_obs = int(np.asarray(obs_mean).size)
@@ -49,15 +53,18 @@ class ActorCritic(nn.Module):
         return (obs - self.obs_mean) / self.obs_std
 
     def dist(self, obs):
+        """Action distribution: independent Beta(a, b) per action, a, b = softplus(.) + 1."""
         out = self.pi(self._o(obs))
         a = nn.functional.softplus(out[..., :N_ACT]) + 1.0
         b = nn.functional.softplus(out[..., N_ACT:]) + 1.0
         return torch.distributions.Beta(a, b)
 
     def value(self, obs):
+        """State value V(obs)."""
         return self.v(self._o(obs)).squeeze(-1)
 
     def to_action(self, u):
+        """Map normalised actions u in [0, 1] to physical shot parameters."""
         return self.act_lo + (self.act_hi - self.act_lo) * u
 
     @torch.no_grad()
@@ -68,10 +75,12 @@ class ActorCritic(nn.Module):
 
 
 def save_policy(ac: ActorCritic, path, extra: dict | None = None) -> None:
+    """Save the actor-critic weights and size (+ metadata)."""
     torch.save(dict(state=ac.state_dict(), hidden=ac.hidden, extra=extra or {}), path)
 
 
 def load_actor_critic(path, device="cpu") -> ActorCritic:
+    """Load a saved actor-critic (evaluation mode)."""
     ck = torch.load(path, map_location=device, weights_only=False)
     s = ck["state"]
     ac = ActorCritic(s["obs_mean"].cpu().numpy(), s["obs_std"].cpu().numpy(), s["act_lo"].cpu().numpy(),
@@ -102,6 +111,9 @@ class TorchStrategy:
 
 
 def load_policy(path, cfg: dict | None = None, explore: bool = False, seed: int = 0) -> TorchStrategy:
+    """Load a trained policy as a shot strategy for the full simulator (CPU); checks that the observation size
+    matches the configuration.
+    """
     torch.set_num_threads(1)
     ac = load_actor_critic(path, "cpu")
     if cfg is not None:

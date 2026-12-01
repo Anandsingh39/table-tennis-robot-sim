@@ -47,6 +47,7 @@ def impact_joint_state(m: mujoco.MjModel, d_scratch: mujoco.MjData, ids: SceneId
 
 
 def plan_stroke(t_now, q0, qd0, qdd0, t_hit, q_hit, qd_hit, t_return, q_ready) -> JointTrajectory:
+    """Two quintic segments: current state -> impact state (q*, qd*) at t_hit, then -> ready pose at rest."""
     approach = Quintic.fit(t_now, t_hit - t_now, q0, qd0, qdd0, q_hit, qd_hit, np.zeros_like(q_hit))
     ret = Quintic.fit(t_hit, t_return, q_hit, qd_hit, np.zeros_like(q_hit), q_ready, np.zeros_like(q_hit),
                       np.zeros_like(q_hit))
@@ -54,6 +55,7 @@ def plan_stroke(t_now, q0, qd0, qdd0, t_hit, q_hit, qd_hit, t_return, q_ready) -
 
 
 def trajectory_stats(traj: JointTrajectory, ids: SceneIds, t0: float, dt: float) -> dict:
+    """Joint-limit margin and peak joint speed / acceleration of a planned trajectory."""
     ts = np.arange(t0, traj.t_end + dt, dt)
     Q = np.array([traj(t) for t in ts])          # (N, 3, 7)
     q, qd, qdd = Q[:, 0], Q[:, 1], Q[:, 2]

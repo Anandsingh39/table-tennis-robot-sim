@@ -22,6 +22,7 @@ from tt.model import SceneIds
 
 
 def skew(v: np.ndarray) -> np.ndarray:
+    """Skew-symmetric matrix [v]x, so that skew(v) @ u = v x u."""
     return np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
 
 
@@ -54,10 +55,12 @@ def solve_paddle_pose(m: mujoco.MjModel, ids: SceneIds, p_target, n_target, q_no
     w_q = w_posture
 
     def residual(q):
+        """IK residual: weighted paddle position error, normal error, posture term."""
         p, nn, _, _ = paddle_fk(m, d, ids, q)
         return np.concatenate([w_pos * (p - p_t), w_normal * (nn - n_t), w_q * (q - q_nom)])
 
     def jac(q):
+        """Jacobian of the IK residual (position Jacobian, normal Jacobian, identity)."""
         _, _, jp, jn = paddle_fk(m, d, ids, q)
         return np.vstack([w_pos * jp, w_normal * jn, w_q * np.eye(n)])
 
@@ -102,6 +105,7 @@ def solve_paddle_pose_cfg(m: mujoco.MjModel, ids: SceneIds, cfg: dict, p_target,
 
 
 def ready_pose(m: mujoco.MjModel, ids: SceneIds, cfg: dict):
+    """Joint configuration of the ready pose (paddle at the hit centre + offset, ready normal)."""
     return solve_paddle_pose_cfg(m, ids, cfg, ready_paddle_pos(cfg), cfg["ready_pose"]["paddle_normal"])
 
 

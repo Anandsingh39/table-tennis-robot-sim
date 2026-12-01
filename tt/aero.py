@@ -31,6 +31,9 @@ from tt.model import SceneIds
 
 @dataclass(frozen=True)
 class AeroParams:
+    """Nominal ball flight constants: mass, radius, gravity, drag coefficient k_d = rho C_d A / 2m and Magnus
+    coefficient k_m.
+    """
     mass: float
     radius: float
     gravity: np.ndarray
@@ -40,6 +43,9 @@ class AeroParams:
     @classmethod
     def from_config(cls, cfg: dict, drag_coefficient: float | None = None,
                     magnus_coefficient: float | None = None) -> "AeroParams":
+        """Build the constants from config 'aero' and 'ball' (optionally overriding C_d or the Magnus coefficient
+        for model-mismatch studies).
+        """
         ac, bc = cfg["aero"], cfg["ball"]
         cd = ac["drag_coefficient"] if drag_coefficient is None else drag_coefficient
         cm = ac["magnus_coefficient"] if magnus_coefficient is None else magnus_coefficient
@@ -63,6 +69,7 @@ def aero_accel(v: np.ndarray, w: np.ndarray, p: AeroParams) -> np.ndarray:
 
 
 def total_accel(v: np.ndarray, w: np.ndarray, p: AeroParams) -> np.ndarray:
+    """Ball acceleration dv/dt = g - k_d |v| v + k_m (w x v)."""
     return p.gravity + aero_accel(v, w, p)
 
 
@@ -70,6 +77,7 @@ def rk4_step(y: np.ndarray, w: np.ndarray, p: AeroParams, dt: float) -> np.ndarr
     """One classic RK4 step of y = [x, v] under gravity + drag + Magnus (constant world spin w)."""
 
     def f(y):
+        """State derivative d[p, v]/dt = [v, total_accel(v)] (spin held constant during flight)."""
         return np.concatenate([y[3:], total_accel(y[3:], w, p)])
 
     k1 = f(y)

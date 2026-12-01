@@ -12,6 +12,9 @@ from scipy.optimize import least_squares, lsq_linear
 
 
 class ImpactScreen:
+    """Cheap pre-check of alternative contact points before the expensive MPC: a bounded IK solve per candidate,
+    scored by pose residual and joint travel (a ranking, not a guarantee).
+    """
     def __init__(self, fk, q_lo, q_hi, qd_max, a_max, settings):
         self.fk = fk
         self.lo, self.hi = np.asarray(q_lo), np.asarray(q_hi)
@@ -19,6 +22,9 @@ class ImpactScreen:
         self.s = settings
 
     def evaluate(self, q0, qd0, duration, centre, normal, speed, velocity=None):
+        """Score one candidate impact (paddle centre, normal, speed) reachable from (q0, qd0) in `duration` seconds;
+        lower is better, inf = rejected.
+        """
         s = self.s
         if not np.isfinite(duration) or duration < s["min_time"]:
             return dict(score=np.inf, screened=False, reason="insufficient time")
@@ -29,12 +35,14 @@ class ImpactScreen:
         span = self.hi - self.lo
 
         def residual(q):
+            """Scaled IK residual: paddle position error, normal error, posture term."""
             pos = np.asarray(self.fk.pos(q)).ravel()
             n = np.asarray(self.fk.rot(q))[:, 2]
             return np.r_[(pos - centre) / p_scale, (n - normal) / n_scale,
                          s["posture_weight"] * (q - q0) / span]
 
         def jacobian(q):
+            """Jacobian of residual() from the symbolic paddle FK."""
             return np.vstack([np.asarray(self.fk.jac_pos(q)) / p_scale,
                               np.asarray(self.fk.jac_normal(q)) / n_scale,
                               s["posture_weight"] * np.diag(1 / span)])

@@ -202,6 +202,9 @@ def _mount_arm(scene: mujoco.MjSpec, cfg: dict, prefix: str, base: np.ndarray, q
 
 
 def build_spec(cfg: dict, prescribed_paddle: bool = False) -> mujoco.MjSpec:
+    """Compose the MjSpec: scene (floor, table, net, ball), one or two OpenArms (optionally on rails) with torque
+    motors and a paddle at the flange.
+    """
     pc = cfg["physics"]
     scene = mujoco.MjSpec.from_file(str(SCENE_XML))
     scene.option.timestep = pc["timestep"]
@@ -229,6 +232,7 @@ def mirror_point(p, x_mid: float) -> np.ndarray:
 
 
 def mirror_vector(v) -> np.ndarray:
+    """Mirror a direction to the other end of the table (rotation by 180 deg about z)."""
     v = np.asarray(v, float)
     return np.array([-v[0], -v[1], v[2]])
 
@@ -265,5 +269,6 @@ def scene_ids(m: mujoco.MjModel, cfg: dict, prefix: str = "") -> SceneIds:
 
 
 def build_model(cfg: dict, prescribed_paddle: bool = False) -> tuple[mujoco.MjModel, SceneIds]:
+    """Compile the scene and return (MjModel, SceneIds of the near robot)."""
     m = build_spec(cfg, prescribed_paddle).compile()
     return m, scene_ids(m, cfg)

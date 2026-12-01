@@ -49,11 +49,15 @@ class SurfaceState:
     w: np.ndarray             # angular velocity
 
     def point_velocity(self, point: np.ndarray) -> np.ndarray:
+        """Velocity of a surface point: v_p = v + w x (point - center)."""
         return self.v + np.cross(self.w, point - self.center)
 
 
 @dataclass(frozen=True)
 class Surface:
+    """A contact surface (paddle disk or table rectangle): geometry, restitution, friction model and a callback
+    giving its current pose and velocity.
+    """
     name: str
     half_thickness: float
     shape: str                       # "disk" (extent = (radius,)) or "rect" (extent = (hx, hy))
@@ -67,6 +71,7 @@ class Surface:
     spin_damping: float = 1.0
 
     def inside(self, lx: float, ly: float) -> bool:
+        """True if local in-plane coordinates (lx, ly) lie on the surface (disk or rectangle)."""
         if self.shape == "disk":
             return lx * lx + ly * ly <= self.extent[0] ** 2
         return abs(lx) <= self.extent[0] and abs(ly) <= self.extent[1]
@@ -74,6 +79,7 @@ class Surface:
 
 @dataclass
 class ContactEvent:
+    """One applied impact: time, surface, ball centre, and ball velocity / spin before and after."""
     t: float                 # estimated impact time
     surface: str
     pos: np.ndarray          # ball centre at impact
@@ -156,6 +162,10 @@ class ContactModel:
         self.events: list[ContactEvent] = []
 
     def step(self, m: mujoco.MjModel, d: mujoco.MjData) -> list[ContactEvent]:
+        """Detect ball impacts with every surface after a physics step (overlap with approaching normal velocity, or
+        a gap sign change = tunnelling guard), rewind to the impact time, apply one impulse per approach, and
+        write the new velocity and spin into the ball's free joint. Returns the events of this step.
+        """
         new = []
         for s in self.surfaces:
             p, v, w = self.aero.ball_state(d)
@@ -215,6 +225,9 @@ def arm_paddle_state(ids: SceneIds) -> Callable[[mujoco.MjModel, mujoco.MjData],
     jr = None
 
     def state(m: mujoco.MjModel, d: mujoco.MjData) -> SurfaceState:
+        """Paddle pose and velocity from the site Jacobian, using the mid-step joint velocity (qvel + qacc dt/2) to
+        match the ball's half-step velocity.
+        """
         nonlocal jp, jr
         if jp is None:
             jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
@@ -227,6 +240,7 @@ def arm_paddle_state(ids: SceneIds) -> Callable[[mujoco.MjModel, mujoco.MjData],
 
 
 def static_state(center, R=np.eye(3)) -> Callable[[mujoco.MjModel, mujoco.MjData], SurfaceState]:
+    """Surface-state callback for a fixed surface (the table): constant pose, zero velocity."""
     st = SurfaceState(center=np.asarray(center, float), R=np.asarray(R, float), v=np.zeros(3), w=np.zeros(3))
     return lambda m, d: st
 
@@ -241,6 +255,7 @@ def paddle_surface(cfg: dict, state, restitution: float | None = None, name: str
 
 
 def table_surface(cfg: dict, aero_params: AeroParams) -> Surface:
+    """Table contact surface; restitution derived from the ITTF drop rule with drag included."""
     tc, cc = cfg["table"], cfg["contact"]
     e_t = table_restitution_from_rule(cc["table_rule_drop_height"], cc["table_rule_rebound_height"], aero_params.k_d)
     center = [tc["near_edge_x"] + tc["length"] / 2, 0.0, tc["top_height"] - tc["thickness"] / 2]

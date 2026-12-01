@@ -32,10 +32,15 @@ class EnsembleLinear(nn.Module):
         nn.init.uniform_(self.bias, -bound, bound)
 
     def forward(self, x):
+        """Batched linear layer for all ensemble members at once: x[E, B, in] -> [E, B, out]."""
         return torch.baddbmm(self.bias, x, self.weight)
 
 
 class GameModel(nn.Module):
+    """Learned game model (ensemble of MLPs): from (observation, action, receiver rail target) predicts the stroke
+    outcome (continue / lose / opponent fault) and a Gaussian over the next observation. PPO trains inside it
+    instead of the full simulator.
+    """
     def __init__(self, n_members: int, hidden: int, layers: int, act_lo, act_hi, obs_mean, obs_std, r_scale: float,
                  obs_lo=None, obs_hi=None):
         super().__init__()
@@ -90,10 +95,12 @@ class GameModel(nn.Module):
 
 
 def save_model(model: GameModel, path, extra: dict | None = None) -> None:
+    """Save weights, architecture and metadata of a game model."""
     torch.save(dict(state=model.state_dict(), config=model.config, extra=extra or {}), path)
 
 
 def load_model(path, device="cpu") -> GameModel:
+    """Load a game model saved with save_model() (evaluation mode)."""
     ck = torch.load(path, map_location=device, weights_only=False)
     c = ck["config"]
     s = ck["state"]

@@ -23,6 +23,7 @@ from tt.render import simulate
 
 @dataclass
 class Sim:
+    """Simulator bundle: model, data, ids, ball aerodynamics, contact model, ready pose and gains."""
     cfg: dict
     m: mujoco.MjModel
     d: mujoco.MjData
@@ -50,6 +51,9 @@ def make_sim(cfg: dict, prescribed_paddle: bool = False) -> Sim:
 
 @dataclass
 class JuggleRun:
+    """Result of one juggling run: logs, paddle impacts, plans, failure reason, predictions and estimator bounce
+    detections.
+    """
     logs: dict
     events: list            # paddle ContactEvents
     plans: list             # juggler PlanRecords
@@ -104,6 +108,9 @@ def run_juggle(cfg: dict, seed: int, max_bounces: int | None = None, video=None,
     nan3 = np.full(3, np.nan)
 
     def control(m, d):
+        """Per-step callback: sense (true or noisy + EKF), run the juggler at the planning rate, computed torque on
+        the arm, log everything.
+        """
         t = d.time
         p, v, w = aero.ball_state(d)
         meas = nan3

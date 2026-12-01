@@ -26,6 +26,7 @@ def adopt_plan(plan, current) -> bool:
 
 @dataclass
 class Shot:
+    """One planned shot of a rally player: impact time, paddle centre / normal / speed, the shot plan."""
     player: str
     t_plan: float
     t_hit: float
@@ -43,6 +44,9 @@ class Shot:
 
 @dataclass
 class RallyPlayer:
+    """One robot in the two-robot rally: chooses a shot (strategy or cooperative law), plans the swing with the MPC,
+    follows through and recovers along its rail.
+    """
     name: str
     sign: float                   # +1 near end (hits toward +x), -1 far end
     m: mujoco.MjModel
@@ -87,6 +91,7 @@ class RallyPlayer:
         self.contact_diagnostics = []
 
     def desired(self, t: float):
+        """Desired joint state: the MPC plan while swinging, otherwise the recovery trajectory."""
         return self.plan(t) if self.state == "SWING" else self.traj(t)
 
     def recovery_pose(self) -> np.ndarray:
@@ -179,6 +184,9 @@ class RallyPlayer:
         return primary
 
     def tick(self, t, pos, vel, spin, my_turn: bool, bounced: bool) -> None:
+        """Planning step: when it is this player's ball, predict the crossing, decide the shot once per ball, and
+        (re)solve the MPC until the freeze time; otherwise recover.
+        """
         rc, mc = self.cfg["rally"], self.cfg["mpc"]
         if self.state == "SWING" and t >= self.plan.t_end:
             self.pending = None

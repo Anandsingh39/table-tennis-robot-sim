@@ -22,6 +22,7 @@ N_ACT = 3
 
 
 def observation_size(cfg: dict) -> int:
+    """Number of strategy observations: 7 (original) or 25 (motion-aware)."""
     version = cfg.get("strategy", {}).get("observation_version", 1)
     if version not in (1, 2):
         raise ValueError("strategy.observation_version must be 1 (legacy) or 2 (motion-aware)")
@@ -29,6 +30,7 @@ def observation_size(cfg: dict) -> int:
 
 
 def action_bounds(cfg: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Lower and upper bounds of the shot actions (aim y, crossing height z, bounce depth)."""
     sc = cfg["strategy"]
     lo = np.array([-sc["y_max"], sc["z_range"][0], sc["d_range"][0]])
     hi = np.array([sc["y_max"], sc["z_range"][1], sc["d_range"][1]])
@@ -65,6 +67,7 @@ def features(pred, sign: float, cfg: dict, ctx: dict) -> np.ndarray:
 
 @dataclass
 class LinearPolicy:
+    """Linear tanh shot policy (CEM add-on and the cooperative baseline)."""
     theta: np.ndarray                    # (N_ACT * (N_OBS + 1),)
     lo: np.ndarray
     hi: np.ndarray
@@ -90,6 +93,7 @@ def cooperative_theta(cfg: dict) -> np.ndarray:
 
 @dataclass
 class RandomPolicy:
+    """Uniformly random shots (baseline opponent)."""
     lo: np.ndarray
     hi: np.ndarray
     rng: np.random.Generator
@@ -118,6 +122,9 @@ class ExplorePolicy:
 
 
 def make_policy(kind: str, cfg: dict, theta=None, seed: int = 0):
+    """Build a strategy by name: linear, cooperative, random, ppo (trained network) or an exploration variant for
+    data collection.
+    """
     lo, hi = action_bounds(cfg)
     if kind == "linear":
         return LinearPolicy(np.asarray(theta, float), lo, hi)

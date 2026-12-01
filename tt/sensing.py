@@ -38,12 +38,16 @@ from tt.aero import AeroParams, rk4_step
 
 @dataclass
 class Measurement:
+    """One ball position sample: time taken, noisy position, delivery time (after latency)."""
     t: float               # time the sample was taken
     z: np.ndarray          # measured position
     t_deliver: float
 
 
 class BallSensor:
+    """M4 sensor: samples the true ball position at a fixed rate, adds Gaussian noise, delays by the latency and
+    drops samples at random.
+    """
     def __init__(self, cfg: dict, rng: np.random.Generator):
         sc = cfg["sensing"]
         self.period = 1.0 / sc["rate"]
@@ -65,6 +69,7 @@ class BallSensor:
         return m
 
     def delivered(self, t: float) -> list[Measurement]:
+        """Samples whose delivery time has been reached (removed from the queue)."""
         out = []
         while self.queue and self.queue[0].t_deliver <= t + 1e-9:
             out.append(self.queue.popleft())
@@ -72,6 +77,9 @@ class BallSensor:
 
 
 class BallEKF:
+    """M4 estimator: extended Kalman filter on [p, v] with RK4 + drag prediction; detects paddle bounces from the
+    innovation and re-initialises the velocity after them.
+    """
     def __init__(self, cfg: dict, params: AeroParams, z_impact: float,
                  expected_bounce: Callable[[], tuple[float, np.ndarray] | None] | None = None):
         """expected_bounce() -> (planned impact time, commanded v_out) of the robot's current stroke, or None."""
@@ -95,6 +103,7 @@ class BallEKF:
 
     @property
     def initialised(self) -> bool:
+        """True once the filter has a state estimate."""
         return self.x is not None
 
     def _R(self) -> np.ndarray:
@@ -114,6 +123,7 @@ class BallEKF:
         return -self.p.k_d * (sp * np.eye(3) + np.outer(v, v) / sp)
 
     def predict(self, t: float) -> None:
+        """Propagate the estimate and covariance to time t (RK4 mean, linearised covariance)."""
         dt = t - self.t
         if dt <= 0:
             return

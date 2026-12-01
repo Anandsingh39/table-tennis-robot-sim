@@ -17,6 +17,7 @@ class Quintic:
 
     @classmethod
     def fit(cls, t0, T, q0, v0, a0, q1, v1, a1) -> "Quintic":
+        """Quintic per joint matching position, velocity and acceleration at both ends (closed form)."""
         q0, v0, a0, q1, v1, a1 = (np.asarray(x, float) for x in (q0, v0, a0, q1, v1, a1))
         dq = q1 - q0
         c3 = (20 * dq - (8 * v1 + 12 * v0) * T - (3 * a0 - a1) * T ** 2) / (2 * T ** 3)
@@ -34,6 +35,7 @@ class Quintic:
 
     @property
     def t1(self) -> float:
+        """End time of the segment."""
         return self.t0 + self.T
 
 
@@ -52,4 +54,5 @@ class JointTrajectory:
 
     @property
     def t_end(self) -> float:
+        """End time of the last segment."""
         return self.segments[-1].t1

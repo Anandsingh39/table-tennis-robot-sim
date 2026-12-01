@@ -36,6 +36,7 @@ from tt.sim import Sim, make_sim
 
 @dataclass
 class StrikeRecord:
+    """One MPC planning step of the single-robot return (for logging and statistics)."""
     t_plan: float
     t_hit: float
     p_star: np.ndarray
@@ -71,6 +72,9 @@ def nominal_geometry(cfg: dict, params: AeroParams):
 
 @dataclass
 class Striker:
+    """Single robot returning launcher balls (E1): WAIT -> SWING (MPC plan, re-solved at 50 Hz) -> RETURN to the
+    ready pose.
+    """
     sim: Sim
     cfg: dict
     params: AeroParams
@@ -89,11 +93,15 @@ class Striker:
         self.t_hit, self.T, self.v_out, self.next_solve = np.inf, None, None, -np.inf
 
     def desired(self, t: float):
+        """Desired joint state: the MPC plan while swinging, otherwise the return trajectory."""
         if self.state == "SWING":
             return self.plan(t)
         return self.traj(t)
 
     def tick(self, t: float, pos, vel, spin, bounced: bool) -> None:
+        """Planning step: predict the plane crossing after the bounce, plan the return shot, re-solve the MPC until
+        the freeze time.
+        """
         rc, mc = self.cfg["rally"], self.cfg["mpc"]
         if self.state == "SWING" and t >= self.plan.t_end:
             q_end = self.plan.q[-1]
@@ -129,6 +137,7 @@ class Striker:
 
 @dataclass
 class ReturnRun:
+    """Result of one E1 episode: logs, launch, contact events, strikes, outcome and landing point."""
     logs: dict
     launch: Launch
     paddle_events: list
@@ -171,6 +180,7 @@ def run_return(cfg: dict, seed: int, launch: Launch | None = None, video=None, v
     code = {"WAIT": 0, "SWING": 1, "RETURN": 2}
 
     def control(m, d):
+        """Per-step callback: sense, run the striker at the planning rate, computed torque."""
         t = d.time
         p, v, w = aero.ball_state(d)
         bounced = any(e.pos[0] < x_net for e in table_ev) and not paddle_ev

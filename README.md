@@ -36,6 +36,11 @@ run_demo.bat juggle --viewer       # interactive window (on macOS the viewer nee
 
 The launcher was tested from a fresh clone in a clean environment.
 
+Retraining note: self-play data and game models record a signature of the exact controller
+(configuration and `tt/` source). After any edit to `tt/`, retraining starts with a fresh data
+collection (see "Adaptive MPC and motion-aware self-play" below); running or evaluating the
+included policy is not affected.
+
 ## Repository map
 
 | Path | Contents |

@@ -25,6 +25,7 @@ from tt.aero import AeroParams, rk4_step
 
 @dataclass(frozen=True)
 class Prediction:
+    """Predicted event: time from now, ball position, velocity and spin at the event."""
     t_rel: float          # time from now to the event [s]
     pos: np.ndarray       # ball centre at the event
     vel: np.ndarray       # ball velocity at the event (v_in)
@@ -34,6 +35,7 @@ class Prediction:
 
 @dataclass(frozen=True)
 class TableBounce:
+    """Table-bounce model used inside predictions (same impulse law as the simulator's table)."""
     x_range: tuple[float, float]
     y_range: tuple[float, float]
     z_contact: float      # ball centre height at contact = table top + ball radius
@@ -45,6 +47,7 @@ class TableBounce:
 
     @classmethod
     def from_config(cls, cfg: dict, e_t: float) -> "TableBounce":
+        """Table extent, contact height, restitution and friction from the config."""
         tc, bc = cfg["table"], cfg["ball"]
         x0 = tc["near_edge_x"]
         inertia = (2.0 / 3.0 if bc["hollow_shell"] else 0.4) * bc["mass"] * bc["radius"] ** 2
@@ -63,6 +66,7 @@ class TableBounce:
         return v_new, w_new
 
     def on_table(self, x: float, y: float) -> bool:
+        """True if (x, y) is on the table top."""
         return self.x_range[0] <= x <= self.x_range[1] and self.y_range[0] <= y <= self.y_range[1]
 
 
@@ -85,6 +89,9 @@ def _state_at(y: np.ndarray, y_next: np.ndarray, dt: float, tau: float) -> np.nd
 
 
 class BallPredictor:
+    """M5: RK4 rollout of the nominal ball model to find when and where the ball reaches the hitting height / plane
+    (optionally after a table bounce).
+    """
     def __init__(self, params: AeroParams, dt: float, horizon: float):
         self.p, self.dt, self.horizon = params, dt, horizon
 
