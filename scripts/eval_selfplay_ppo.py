@@ -35,6 +35,9 @@ CFG = REPO / "config" / "selfplay_ppo.yaml"
 
 
 def model_prediction(model_path, policy_path, cfg, opponents, n=8192, seed=0):
+    """Win/draw/loss of the policy against each opponent predicted by the game model (n points on GPU if available),
+    for comparison with the full simulator.
+    """
     import torch
 
     from tt.game_model import load_model
@@ -75,6 +78,9 @@ def fault_rates(res) -> tuple:
 
 
 def main(argv=None) -> int:
+    """CLI: play --points full-simulator points against cooperative, random and CEM opponents (plus the cooperative-
+    vs-cooperative control) and write selfplay_ppo_<tag>_eval.json / _summary.md.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=CFG)
     ap.add_argument("--policy", type=Path, required=True)

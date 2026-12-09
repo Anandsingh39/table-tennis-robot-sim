@@ -25,6 +25,7 @@ OUT = ROOT / "results" / "demo"
 
 @dataclass(frozen=True)
 class Demo:
+    """One demo: title, script in scripts/, its options, and the Python packages it needs."""
     title: str
     script: str          # in scripts/
     args: tuple          # script options (paths relative to ROOT)
@@ -45,6 +46,7 @@ DEMOS = {
 
 
 def missing_modules(names) -> list[str]:
+    """The names in `names` that cannot be imported in this environment."""
     return [name for name in names if find_spec(name) is None]
 
 
@@ -59,6 +61,9 @@ def open_file(path: Path) -> None:
 
 
 def run(name: str, extra: list[str], open_video: bool) -> int:
+    """Run one demo in its own process (video to results/demo/<name>.mp4 unless --viewer); report its time and open
+    the video. Returns the script's exit code (2 = missing packages).
+    """
     demo = DEMOS[name]
     missing = missing_modules(demo.modules)
     if missing:

@@ -1,4 +1,7 @@
-"""Joint reference trajectories, independent of the physics engine."""
+"""Joint reference trajectories, independent of the physics engine.
+
+Block: M7 (planner) — quintic joint trajectories used by the juggler and the rally return.
+"""
 
 from __future__ import annotations
 

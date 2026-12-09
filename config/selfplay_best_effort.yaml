@@ -4,4 +4,4 @@
 extends: selfplay.yaml
 
 mpc:
-  best_effort: true
+  best_effort: true                 # [design] the only change vs selfplay.yaml (see header)

@@ -1,5 +1,7 @@
 """Cheap paddle-state screening before additional MPC attempts.
 
+Block: M7 (rally), adaptive controller — ranks alternative contact points before extra MPC solves.
+
 This is a local IK/velocity heuristic, not a proof of dynamic feasibility.
 The normal contact candidate always gets a full MPC attempt first. Additional
 candidates are ranked here and still require a converged constrained MPC solve.

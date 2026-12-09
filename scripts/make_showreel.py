@@ -65,6 +65,7 @@ def fit(frame: np.ndarray) -> np.ndarray:
 
 
 def caption(frame: np.ndarray, text: str, tag: str | None = None) -> np.ndarray:
+    """Frame with a bottom caption bar (`text`) and an optional top tag line."""
     img = Image.fromarray(frame).convert("RGBA")
     over = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
@@ -77,6 +78,7 @@ def caption(frame: np.ndarray, text: str, tag: str | None = None) -> np.ndarray:
 
 
 def card(title: str, lines: list[str], seconds: float) -> list[np.ndarray]:
+    """Title card frames (title + centred lines) lasting `seconds` at FPS."""
     img = Image.new("RGB", (W, H), (14, 28, 48))
     d = ImageDraw.Draw(img)
     tw = d.textlength(title, font=_font(46, True))
@@ -89,6 +91,7 @@ def card(title: str, lines: list[str], seconds: float) -> list[np.ndarray]:
 
 
 def clip(path: Path, start: float, dur: float | None, text: str, tag: str | None) -> list[np.ndarray]:
+    """Frames of an MP4 from `start` for `dur` s (None = to the end), resampled to FPS and captioned."""
     rd = iio.get_reader(path)
     src_fps = rd.get_meta_data()["fps"]
     frames = []
@@ -106,6 +109,7 @@ def clip(path: Path, start: float, dur: float | None, text: str, tag: str | None
 
 
 def write(frames, path: Path):
+    """Write frames to an MP4 at FPS and print its length."""
     wr = iio.get_writer(path, fps=FPS, macro_block_size=8, quality=8)
     for f in frames:
         wr.append_data(f)
@@ -126,6 +130,9 @@ def _render(args):
 
 
 def project_reel():
+    """Assemble results/showreel_project.mp4 (juggling -> MPC return -> rallies -> spin -> flat drives -> RL) from
+    existing result videos.
+    """
     tag = "OpenArm table tennis robots · MuJoCo simulation"
     segs = [
         ("juggle_nominal.mp4", 2.0, 7.0, "1 · Juggling with a hitting-velocity law: 200 consecutive bounces, apex error < 1 mm"),
@@ -148,6 +155,7 @@ def project_reel():
 
 
 def flat_reel(render: bool):
+    """Render (or reuse) the flat-drive clips from several cameras and assemble results/showreel_flat.mp4."""
     CLIPS.mkdir(parents=True, exist_ok=True)
     if render:
         with ProcessPoolExecutor(len(FLAT_RENDERS)) as ex:
@@ -168,6 +176,7 @@ def flat_reel(render: bool):
 
 
 def main() -> None:
+    """CLI: build the project reel, the flat reel, or both."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--which", default="both", choices=["project", "flat", "both"])
     ap.add_argument("--skip-render", action="store_true", help="reuse rendered flat clips")

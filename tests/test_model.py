@@ -12,6 +12,7 @@ from tt.model import build_model
 
 @pytest.fixture(scope="module")
 def scene():
+    """(config, compiled model, scene ids) of the default scene (pytest fixture)."""
     cfg = load_config()
     m, ids = build_model(cfg)
     return cfg, m, ids

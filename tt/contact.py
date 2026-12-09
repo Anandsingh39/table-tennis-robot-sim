@@ -188,6 +188,8 @@ class ContactModel:
             u_n = (v + np.cross(w, -self.radius * n_s) - v_c) @ n_s
             if u_n >= 0:
                 continue
+            # Impact-time rewind: the ball crossed the contact surface tau = gap / u_n ago (gap <= 0, u_n < 0,
+            # so tau >= 0; capped at one step). Fly it BACK to the crossing with constant acceleration a ...
             tau = min(gap / u_n, m.opt.timestep) if self.rewind else 0.0   # time since the crossing
             a = total_accel(v, w, self.aero.p)
             p_hit, v_hit = p - v * tau + 0.5 * a * tau ** 2, v - a * tau
@@ -199,6 +201,8 @@ class ContactModel:
             else:
                 v_out, w_out, rolling = impact(v_hit, w, n_s, v_c_hit, s.restitution, s.friction,
                                                self.mass, self.radius, self.inertia)
+            # ... apply the impulse there (above), then fly FORWARD again by tau with the post-impact velocity,
+            # so the bounce happens at the true crossing time instead of up to one step late.
             a_out = total_accel(v_out, w_out, self.aero.p)
             p_new = p_hit + v_out * tau + 0.5 * a_out * tau ** 2
             v_new = v_out + a_out * tau

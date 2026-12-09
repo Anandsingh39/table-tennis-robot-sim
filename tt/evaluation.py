@@ -1,5 +1,7 @@
 """Reproducible, failure-aware rally statistics, independent of the physics engine.
 
+Block: M9 (evaluation) for the two-robot rally experiments.
+
 Trials, rather than individual correlated hits, are the unit of replication.
 Hit counts are observed at the configured cap; they are not estimates of an
 uncapped mean rally lifetime. Missing measurements are None in strict JSON.

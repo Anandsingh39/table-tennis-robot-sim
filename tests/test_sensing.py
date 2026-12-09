@@ -14,6 +14,7 @@ from tt.sim import run_juggle
 
 @pytest.fixture(scope="module")
 def cfg():
+    """Default configuration (pytest fixture)."""
     return load_config()
 
 

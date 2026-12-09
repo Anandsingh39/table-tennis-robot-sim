@@ -1,5 +1,7 @@
 """Stroke-level transitions of real rally points (full MuJoCo + MPC) for the GPU game model (scripts/train_game_model.py).
 
+Block: extra credit, RL — turns full-simulator points into training transitions.
+
 One transition per strategy decision (a player choosing its shot for an incoming ball, tt.rally2.RallyPlayer):
     x = (observation o [7], action a = (y_c, z_c, d_b, rail recovery target) [4], receiver's rail recovery target [1])
     outcome of the decider's stroke:

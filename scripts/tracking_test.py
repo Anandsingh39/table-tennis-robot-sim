@@ -35,6 +35,9 @@ from tt.sim import make_sim  # noqa: E402
 
 
 def run_stroke(cfg, stroke, video=None, viewer=False, slowmo=1.0, snapshot_path=None):
+    """Plan one paddle stroke (IK + quintic) to a target pose and speed and track it with computed torque; returns
+    (impact errors and torque statistics, log, ids).
+    """
     sim = make_sim(cfg)
     m, d, ids = sim.m, sim.d, sim.ids
     pl, cc, tr = cfg["planner"], cfg["control"], cfg["tracking"]
@@ -57,6 +60,7 @@ def run_stroke(cfg, stroke, video=None, viewer=False, slowmo=1.0, snapshot_path=
     log = Logger()
 
     def control(m, d):
+        """Per-step callback: computed torque on the desired trajectory; log q, q̇, τ and paddle pose."""
         q_d, qd_d, qdd_d = traj(d.time)
         tau, sat = computed_torque(m, d, ids, q_d, qd_d, qdd_d, kp, kd, cc["friction_ff"], cc["friction_smoothing"])
         d.ctrl[ids.arm_act] = tau
@@ -87,6 +91,7 @@ def run_stroke(cfg, stroke, video=None, viewer=False, slowmo=1.0, snapshot_path=
 
 
 def plot(res, L, ids, path: Path) -> None:
+    """Phase 4 figure: q, tracking error, q̇, τ [% of limit] and task-space error over the stroke."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -126,6 +131,7 @@ def plot(res, L, ids, path: Path) -> None:
 
 
 def main() -> None:
+    """CLI: run every configured test stroke, print pass/fail vs the plan's limits, save plots and logs."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--stroke", type=int, default=0, help="stroke index rendered by --video/--snapshot/--viewer")

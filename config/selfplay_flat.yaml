@@ -5,26 +5,26 @@ extends: selfplay_adaptive_hq.yaml
 
 # ---- flat-rally geometry: identical to config/rally_flat.yaml (sources and reasoning there) ----
 paddle:
-  flange_quat: [0.08715574, 0.0, 0.99619470, 0.0]
+  flange_quat: [0.08715574, 0.0, 0.99619470, 0.0]   # = rally_flat.yaml: 80 deg paddle mount
 workspace_scan:
-  nominal_tilt_deg: 80.0
-  max_tilt_deg: 15.0
-  x_range: [0.15, 0.60]
-  z_range: [0.85, 1.45]
+  nominal_tilt_deg: 80.0            # deg = rally_flat.yaml
+  max_tilt_deg: 15.0                # deg = rally_flat.yaml
+  x_range: [0.15, 0.60]             # m = rally_flat.yaml
+  z_range: [0.85, 1.45]             # m = rally_flat.yaml
 ready_pose:
-  paddle_normal: [0.98480775, 0.0, 0.17364818]
+  paddle_normal: [0.98480775, 0.0, 0.17364818]   # = rally_flat.yaml: 80 deg toward +x
 hit:
-  center: [0.35, 0.0, 1.05]
+  center: [0.35, 0.0, 1.05]         # m = rally_flat.yaml: flat-drive hit zone
 coop:
-  bounce_dists: [0.6, 0.7, 0.8, 0.9, 1.0]
-  flight_time_range: [0.45, 1.05]
-  grid_vx: [2.0, 12.0, 0.5]
-  grid_vz: [-3.0, 6.0, 0.5]
+  bounce_dists: [0.6, 0.7, 0.8, 0.9, 1.0]   # m = rally_flat.yaml
+  flight_time_range: [0.45, 1.05]   # s = rally_flat.yaml: selects the flat family
+  grid_vx: [2.0, 12.0, 0.5]         # m/s = rally_flat.yaml
+  grid_vz: [-3.0, 6.0, 0.5]         # m/s = rally_flat.yaml
 launcher:
-  bounce_x_range: [1.00, 1.40]
-  cross_z_range: [1.00, 1.10]
-  grid_vx: [-12.0, -2.0, 0.5]
-  grid_vz: [-3.0, 6.0, 0.5]
+  bounce_x_range: [1.00, 1.40]      # m = rally_flat.yaml
+  cross_z_range: [1.00, 1.10]       # m = rally_flat.yaml
+  grid_vx: [-12.0, -2.0, 0.5]       # m/s = rally_flat.yaml
+  grid_vz: [-3.0, 6.0, 0.5]         # m/s = rally_flat.yaml
 
 # ---- shot strategy for flat drives (hitter's frame) ----
 strategy:
@@ -36,6 +36,6 @@ strategy:
 # ---- the earlier CEM policy learned LOB actions: not a meaningful explorer or opponent in this game ----
 # (configs are deep-merged, so an inherited key is switched off with weight 0, not by leaving it out)
 collect:
-  mix: {explore_random: 0.5, explore_coop: 0.5, explore_cem: 0.0}
+  mix: {explore_random: 0.5, explore_coop: 0.5, explore_cem: 0.0}   # [design] exploration policies, CEM off
 ppo:
-  league: {self: 0.40, past: 0.40, cooperative: 0.10, random: 0.10, cem: 0.0}
+  league: {self: 0.40, past: 0.40, cooperative: 0.10, random: 0.10, cem: 0.0}   # [assumed] opponent mix, CEM off

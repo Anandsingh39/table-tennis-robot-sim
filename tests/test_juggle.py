@@ -11,6 +11,7 @@ from tt.predictor import BallPredictor
 
 @pytest.fixture(scope="module")
 def cfg():
+    """Default configuration (pytest fixture)."""
     return load_config()
 
 

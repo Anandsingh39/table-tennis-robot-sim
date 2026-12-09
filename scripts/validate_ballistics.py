@@ -29,6 +29,9 @@ from tt.sim import make_sim  # noqa: E402
 
 def run_mujoco(cfg, params: AeroParams, case: dict, duration: float, half_step=True, video=None,
                viewer=False, snapshot_path=None):
+    """Fly the ball in MuJoCo for `duration` s from `case` (pos, vel, spin) with the M2 force; returns t [s],
+    positions [m] and velocities [m/s].
+    """
     sim = make_sim(cfg)
     m, d = sim.m, sim.d
     aero = BallAero(m, sim.ids, params, half_step=half_step)
@@ -41,6 +44,7 @@ def run_mujoco(cfg, params: AeroParams, case: dict, duration: float, half_step=T
     t, pos, vel = [], [], []
 
     def control(m, d):
+        """Per-step callback: hold the arm, apply the aerodynamic force, log the ball state."""
         sim.hold_arm()
         aero.apply(d)
         p, v, _ = aero.ball_state(d)
@@ -54,6 +58,9 @@ def run_mujoco(cfg, params: AeroParams, case: dict, duration: float, half_step=T
 
 
 def main() -> None:
+    """CLI: compare MuJoCo with the independent RK4 and the vacuum parabola for every case; print the 1 mm
+    acceptance check, save log and plot.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--case", type=int, default=2, help="case index rendered by --video/--snapshot/--viewer")
@@ -110,6 +117,7 @@ def main() -> None:
 
 
 def plot(cfg, logs, rows, path: Path) -> None:
+    """Phase 2 figure: trajectories and position errors [mm, log scale] per case."""
     import matplotlib
 
     matplotlib.use("Agg")

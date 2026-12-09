@@ -1,4 +1,7 @@
-"""Load config/default.yaml (all physical parameters and gains live there)."""
+"""Load config/default.yaml (all physical parameters and gains live there).
+
+Block: infrastructure for every module — loads config/*.yaml (all parameters live there, none in code).
+"""
 
 from __future__ import annotations
 

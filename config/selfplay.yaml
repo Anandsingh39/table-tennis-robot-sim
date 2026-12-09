@@ -22,7 +22,7 @@ selfplay:
   init_std: 0.8                   # [assumed] initial parameter std
   min_std: 0.05                   # [assumed]
   max_hits: 10                    # [assumed] point cap (draw if reached)
-  workers: 22
+  workers: 22                       # [compute] CPU processes (24-core server, 2 left for the OS)
   eval_points: 60                 # [assumed] points per head-to-head evaluation match
 
 mpc:

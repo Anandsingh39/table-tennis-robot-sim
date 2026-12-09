@@ -32,6 +32,7 @@ from tt.mpc import solve_stat_rows  # noqa: E402
 
 
 def episode(args):
+    """Worker: one seeded E1 return (launch -> MPC swing -> landing); returns its statistics dict."""
     cfg_path, seed = args
     from tt.rally import run_return
 
@@ -79,6 +80,9 @@ def render(cfg_path, seeds, path: Path, slowmo: float):
 
 
 def main() -> None:
+    """CLI: return --balls launched balls in parallel, write results/e1_summary.md, the landing plot and optional
+    videos.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=RALLY_CONFIG)
     ap.add_argument("--balls", type=int, default=None)
@@ -143,6 +147,7 @@ def main() -> None:
 
 
 def plot(cfg, runs, st, path):
+    """Landing points on the opponent half and MPC solve times of the E1 runs."""
     import matplotlib
 
     matplotlib.use("Agg")

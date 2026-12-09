@@ -36,10 +36,12 @@ MC_DIR = RESULTS / "mc"
 
 
 def slug(name: str) -> str:
+    """File-system-safe name of a condition ('true e_r 0.7' -> 'true_e_r_0_7')."""
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
 def apply_overrides(cfg: dict, overrides: dict) -> dict:
+    """Copy of cfg with 'section.key' overrides applied (one Monte Carlo condition)."""
     cfg = copy.deepcopy(cfg)
     for key, val in overrides.items():
         sec, k = key.split(".")
@@ -50,6 +52,9 @@ def apply_overrides(cfg: dict, overrides: dict) -> dict:
 
 
 def run_one(cfg_path, cond: dict, seed: int, max_bounces: int, out: str) -> tuple[str, int, str]:
+    """Worker: one seeded juggling run under one condition; saves its metrics NPZ to `out`. Returns (condition name,
+    seed, status text: bounces and wall time, or the error traceback).
+    """
     from tt.metrics import estimator_metrics, juggle_metrics
     from tt.sim import run_juggle
 
@@ -78,6 +83,7 @@ def run_one(cfg_path, cond: dict, seed: int, max_bounces: int, out: str) -> tupl
 
 
 def main() -> None:
+    """CLI: run every (condition, seed) pair in parallel and save the per-run results under results/mc/."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--conditions", nargs="*", default=None, help="subset of condition names")

@@ -29,6 +29,7 @@ JNT_NAMES = {int(v): k for k, v in mujoco.mjtJoint.__members__.items()}
 
 
 def name(m: mujoco.MjModel, obj: mujoco.mjtObj, i: int) -> str:
+    """Name of MuJoCo object i of type obj, or '<i>' if it has none."""
     return mujoco.mj_id2name(m, obj, i) or f"<{i}>"
 
 
@@ -51,6 +52,9 @@ def classify_actuator(m: mujoco.MjModel, i: int) -> str:
 
 
 def joint_table(m: mujoco.MjModel) -> list[str]:
+    """Markdown rows: every joint with type, range [rad], actuator force range [N·m], damping, friction loss,
+    armature and addresses.
+    """
     rows = [
         "| id | joint | type | range [rad] | actuatorfrcrange [N·m] | damping | frictionloss | armature | qpos adr | dof adr |",
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -69,6 +73,9 @@ def joint_table(m: mujoco.MjModel) -> list[str]:
 
 
 def actuator_table(m: mujoco.MjModel) -> list[str]:
+    """Markdown rows: every actuator with its joint, class, dynamics/gain/bias types, ctrl and force ranges, gear
+    (this is how the stock position servos were found).
+    """
     rows = [
         "| id | actuator | joint | class | dyn/gain/bias type | ctrlrange | forcerange [N·m] | gear |",
         "|---|---|---|---|---|---|---|---|",
@@ -90,6 +97,7 @@ def actuator_table(m: mujoco.MjModel) -> list[str]:
 
 
 def body_table(m: mujoco.MjModel) -> list[str]:
+    """Markdown rows: every body with parent, mass and subtree mass [kg]."""
     rows = ["| id | body | parent | mass [kg] | subtree mass [kg] |", "|---|---|---|---|---|"]
     for b in range(m.nbody):
         rows.append(
@@ -100,6 +108,7 @@ def body_table(m: mujoco.MjModel) -> list[str]:
 
 
 def site_table(m: mujoco.MjModel) -> list[str]:
+    """Markdown rows: every site with its body and position in the body frame [m]."""
     rows = ["| site | body | pos in body |", "|---|---|---|"]
     for s in range(m.nsite):
         rows.append(
@@ -130,6 +139,7 @@ def gravity_torques(m: mujoco.MjModel, key: str) -> list[str]:
 
 
 def ee_pose(m: mujoco.MjModel, key: str) -> list[str]:
+    """Markdown rows: end-effector site positions and z axes at keyframe `key`."""
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_KEY, key))
     mujoco.mj_forward(m, d)
@@ -146,6 +156,7 @@ def ee_pose(m: mujoco.MjModel, key: str) -> list[str]:
 
 
 def render_snapshot(m: mujoco.MjModel, key: str, path: Path) -> str:
+    """Render keyframe `key` to a PNG; returns a status line for the report."""
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_KEY, key))
     mujoco.mj_forward(m, d)
@@ -164,6 +175,9 @@ def render_snapshot(m: mujoco.MjModel, key: str, path: Path) -> str:
 
 
 def main() -> None:
+    """CLI: write results/model_report.md (joints, actuators, bodies, sites, DOF, masses) for the stock OpenArm v2
+    MJCF, optionally with a snapshot.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=REPO / "results" / "model_report.md")
     ap.add_argument("--snapshot", type=Path, default=None, help="render the pedestal home pose to this PNG")

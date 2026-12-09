@@ -38,6 +38,9 @@ OUT = RESULTS / "selfplay_gpu"
 
 
 def main() -> None:
+    """CLI: PPO with a league inside the game model on the GPU; periodic full-simulator checkpoints, policy.pt
+    (latest) and policy_best.pt (best validated).
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=CFG)
     ap.add_argument("--model", type=Path, required=True)

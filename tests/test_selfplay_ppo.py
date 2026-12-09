@@ -17,15 +17,18 @@ class FakeModel:
         self.obs_lo, self.obs_hi = torch.full((7,), -10.0), torch.full((7,), 10.0)
 
     def sample(self, obs, act, r):
+        """Outcome drawn from the fixed probabilities p; the observation is unchanged."""
         out = torch.multinomial(self.p.expand(obs.shape[0], -1), 1).squeeze(-1)
         return out, obs.clone()
 
     def outcome_probs(self, obs, act, r):
+        """The fixed probabilities p and zero ensemble spread."""
         return self.p.expand(obs.shape[0], -1), torch.zeros(obs.shape[0], 3)
 
 
 @pytest.fixture(scope="module")
 def setup():
+    """Config, actor-critic and league for the PPO bookkeeping tests (seeded)."""
     cfg = load_config(REPO / "config" / "selfplay_ppo.yaml")
     lo = np.array([-0.8, 0.8, 0.35, -0.5])
     hi = np.array([0.8, 1.2, 1.0, 0.5])

@@ -10,8 +10,8 @@ paddle:
 workspace_scan:
   nominal_tilt_deg: 80.0          # deg paddle normal tilted 80 deg toward the opponent
   max_tilt_deg: 15.0              # deg
-  x_range: [0.15, 0.60]
-  z_range: [0.85, 1.45]
+  x_range: [0.15, 0.60]             # m [assumed] hit-centre x scanned for the 80 deg mount
+  z_range: [0.85, 1.45]             # m [assumed] hit-centre z scanned (flat drives arrive higher than lobs)
 
 ready_pose:
   paddle_normal: [0.98480775, 0.0, 0.17364818]      # 80 deg toward +x
@@ -25,14 +25,14 @@ coop:
   bounce_dists: [0.6, 0.7, 0.8, 0.9, 1.0]   # m past the net (flat family bounces 0.6-1.0 m past the net)
   flight_time_range: [0.45, 1.05]           # s selects the flat family (lobs take 1.8-2.9 s)
   grid_vx: [2.0, 12.0, 0.5]                 # m/s faster balls than the lob rally
-  grid_vz: [-3.0, 6.0, 0.5]
+  grid_vz: [-3.0, 6.0, 0.5]         # m/s [assumed] vertical launch-speed grid (start points of the shot solve)
 
 launcher:
   bounce_x_range: [1.00, 1.40]              # m flat serve: bounce 0.6-1.0 m before the net on A's half
   cross_z_range: [1.00, 1.10]               # m around A's crossing height (hit z + h n_z ~ 1.054)
-  grid_vx: [-12.0, -2.0, 0.5]
-  grid_vz: [-3.0, 6.0, 0.5]
+  grid_vx: [-12.0, -2.0, 0.5]       # m/s [assumed] serve speed grid toward robot A (flat serves are fast)
+  grid_vz: [-3.0, 6.0, 0.5]         # m/s [assumed] vertical launch-speed grid (start points of the shot solve)
 
 strategy:
   coop_z: 1.054                             # crossing height at the partner's plane for this mount / hit zone
-  coop_d: 0.8
+  coop_d: 0.8                       # m cooperative bounce distance past the net (middle of the flat family's 0.6-1.0 m)

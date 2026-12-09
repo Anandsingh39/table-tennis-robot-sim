@@ -2,7 +2,7 @@
 extends: selfplay_ppo.yaml
 rally:
   adaptation:
-    enabled: true
+    enabled: true                   # [design] adaptive controller on for the motion-aware self-play
 strategy:
   observation_version: 2          # 25 features: legacy seven + lead time, own arm motion, rail speeds, recovery time
 ppo:

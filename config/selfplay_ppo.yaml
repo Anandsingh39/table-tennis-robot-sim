@@ -9,7 +9,7 @@ mpc:
 
 selfplay:
   max_hits: 30                    # [data, 2026-11] faults are rare (~3% of strokes): a 10-hit cap makes most points draws
-  eval_points: 60
+  eval_points: 60                   # [assumed] full-simulator points per evaluation match
 
 strategy:
   recover_range: [-0.50, 0.50]    # m [assumed] rail recovery target after a stroke (own frame); rail travel ±0.70 minus margin
@@ -20,34 +20,34 @@ collect:
   noise: 0.15                     # [assumed] action noise, fraction of each action range
   workers: 20                     # of 24 cores (leaves room for GPU work)
   shard_points: 40                # points per saved shard
-  seed0: 20000000
+  seed0: 20000000                   # [protocol] first serve seed of the data collection (blocks per tag)
 
 model:                            # tt/game_model.py, scripts/train_game_model.py
   members: 5                      # [assumed] ensemble size (a random member per simulated stroke)
-  hidden: 256
-  layers: 3
-  lr: 1.0e-3
-  weight_decay: 1.0e-4
-  batch: 1024
-  max_epochs: 400
+  hidden: 256                       # [assumed] hidden units per layer
+  layers: 3                         # [assumed] hidden layers of each ensemble member
+  lr: 1.0e-3                        # [assumed] AdamW learning rate
+  weight_decay: 1.0e-4              # [assumed] AdamW weight decay
+  batch: 1024                       # [assumed] strokes per minibatch and member
+  max_epochs: 400                   # [assumed] upper bound; early stopping (patience) ends training sooner
   patience: 30                    # epochs without validation improvement
   val_frac: 0.15                  # held-out points
   w_next: 1.0                     # weight of the next-observation NLL vs the outcome cross-entropy
 
 ppo:                              # tt/selfplay_ppo.py, scripts/train_selfplay_ppo.py
   envs: 8192                      # points played in parallel per iteration (GPU)
-  iterations: 2000
-  hidden: 256
-  lr: 3.0e-4
-  epochs: 4
-  minibatch: 8192
-  clip: 0.2
-  gae_lambda: 0.95
-  ent_coef: 0.003
-  vf_coef: 0.5
-  max_grad_norm: 1.0
+  iterations: 2000                  # [assumed] PPO iterations (later configs raise it)
+  hidden: 256                       # [assumed] hidden units per layer
+  lr: 3.0e-4                        # [PPO default, Schulman et al. 2017] Adam learning rate
+  epochs: 4                         # [PPO default] passes over each batch
+  minibatch: 8192                   # [compute] samples per gradient step
+  clip: 0.2                         # [PPO default, Schulman et al. 2017] ratio clipping
+  gae_lambda: 0.95                  # [PPO default] GAE lambda (gamma = 1: one point is the episode)
+  ent_coef: 0.003                   # [assumed] entropy bonus
+  vf_coef: 0.5                      # [PPO default] value-loss weight
+  max_grad_norm: 1.0                # [assumed] gradient-norm clipping
   max_hits: 30                    # point cap (draw); = selfplay.max_hits below, so the model and the full rally match
   snapshot_every: 50              # iterations between frozen copies added to the league
   league: {self: 0.35, past: 0.35, cooperative: 0.10, random: 0.10, cem: 0.10}   # [assumed] opponent mix
-  eval_every: 50
-  eval_envs: 4096
+  eval_every: 50                    # [assumed] iterations between in-model evaluations
+  eval_envs: 4096                   # [compute] points per in-model evaluation

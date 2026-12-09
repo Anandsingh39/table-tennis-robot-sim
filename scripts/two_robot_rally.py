@@ -35,6 +35,7 @@ RALLY2_CONFIG = REPO / "config" / "rally2.yaml"
 
 
 def positive_int(value):
+    """argparse type: an integer > 0."""
     number = int(value)
     if number <= 0:
         raise argparse.ArgumentTypeError("must be a positive integer")
@@ -42,6 +43,7 @@ def positive_int(value):
 
 
 def nonnegative_int(value):
+    """argparse type: an integer ≥ 0."""
     number = int(value)
     if number < 0:
         raise argparse.ArgumentTypeError("must be a nonnegative integer")
@@ -49,6 +51,7 @@ def nonnegative_int(value):
 
 
 def positive_float(value):
+    """argparse type: a finite float > 0."""
     number = float(value)
     if not math.isfinite(number) or number <= 0:
         raise argparse.ArgumentTypeError("must be positive and finite")
@@ -110,6 +113,7 @@ def _fmt(value, scale=1.0):
 
 
 def markdown(summary, metadata, tag):
+    """Report text: rally lengths, endings, bounce positions, MPC convergence and timing, torques."""
     s = summary
     rate = s["reached_target"]
     lo, hi = rate["wilson_95"]
@@ -153,6 +157,7 @@ def markdown(summary, metadata, tag):
 
 
 def plot(runs, cap, path):
+    """Histograms of rally length, bounce distance past the net and MPC solve time [ms]."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -176,6 +181,9 @@ def plot(runs, cap, path):
 
 
 def main(argv=None) -> int:
+    """CLI: seeded two-robot rallies (resumable), with JSON/CSV/plot/report outputs and an optional video, snapshot
+    or viewer preview. Returns the exit code.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=RALLY2_CONFIG)
     for name in ("rallies", "max-hits", "target-hits", "workers"):
@@ -240,6 +248,7 @@ def main(argv=None) -> int:
         meta["workers_used_for_new_trials"] = workers
 
         def save(record):
+            """Store one finished rally record (JSON per seed) and print a one-line result."""
             records[record["seed"]] = record
             write_json(run_dir / f"seed_{record['seed']:06d}.json", dict(fingerprint=meta["fingerprint"], run=record))
             print(f"seed {record['seed']}: {record.get('hits')} hits, {record['fault']}", flush=True)

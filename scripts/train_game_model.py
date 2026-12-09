@@ -33,12 +33,14 @@ OUT = RESULTS / "selfplay_gpu"
 
 
 def load_shards(tags, cfg=None) -> dict:
+    """Concatenate all shards of the given collection tags (compatibility-checked)."""
     from tt.selfplay_data import read_shards
     paths = [f for tag in tags for f in sorted((OUT / tag).glob("shard_*.npz"))]
     return read_shards(paths, cfg)
 
 
 def act_bounds_all(cfg):
+    """Bounds of the 4 game-model actions: the 3 shot actions plus the rail recovery target [m]."""
     lo, hi = action_bounds(cfg)
     r_lo, r_hi = cfg["strategy"]["recover_range"]
     return np.append(lo, r_lo), np.append(hi, r_hi)
@@ -57,6 +59,9 @@ def batch_loss(model, obs, act, r, outc, nxt, cont):
 
 
 def main() -> None:
+    """CLI: fit the ensemble game model (bootstrap per member, split by point, early stopping) and write the model,
+    its history and a calibration report.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=CFG)
     ap.add_argument("--data", action="append", required=True)
@@ -97,6 +102,7 @@ def main() -> None:
     opt = torch.optim.AdamW(model.parameters(), lr=mc["lr"], weight_decay=mc["weight_decay"])
 
     def tensors(s):
+        """Training tensors (obs, act, r_recv, next_obs, outcome) of one split on the device."""
         nx = np.nan_to_num(s["next_obs"])
         return [torch.as_tensor(a, dtype=torch.float32, device=dev) for a in (s["obs"], s["act"], s["r_recv"], nx)] + \
                [torch.as_tensor(s["outcome"], dtype=torch.long, device=dev)]

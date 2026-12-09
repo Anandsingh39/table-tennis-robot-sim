@@ -27,6 +27,9 @@ from tt.sim import run_juggle  # noqa: E402
 
 
 def plot_estimator(run, em, cfg, path: Path, title: str) -> None:
+    """EKF figure: true vs measured vs estimated height, velocity error, prediction error vs time to impact, bounce-
+    detection delay histogram.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -66,6 +69,7 @@ def plot_estimator(run, em, cfg, path: Path, title: str) -> None:
 
 
 def plot(run, mt, cfg, path: Path, title: str) -> None:
+    """Juggling figure: ball height and impacts, apex error per bounce, impact positions, joint torques."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -110,6 +114,9 @@ def plot(run, mt, cfg, path: Path, title: str) -> None:
 
 
 def main() -> None:
+    """CLI: one juggling run (true state or noisy sensing + EKF), print the acceptance checks, save
+    results/juggle_<tag>.npz / .png and optional video, snapshot or viewer.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--seed", type=int, default=None)

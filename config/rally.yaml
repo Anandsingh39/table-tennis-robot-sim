@@ -104,7 +104,7 @@ launcher:
   max_flight: 3.0                 # s
   max_speed: 15.0                 # m/s [measured, 2026-11] reject diverged launch solves: legitimate launches over 240 scanned seeds are <= 9.9 m/s; E1 seed 61 had diverged to 1410 m/s
   tol: 1.0e-3                     # m [assumed] launch solve accuracy
-  max_tries: 20
+  max_tries: 20                     # [assumed] launch samples tried before giving up on a serve
 
 ready_pose:
   paddle_normal: [0.64278761, 0.0, 0.76604444]   # [E0] 40 deg toward +x (wait facing the opponent)

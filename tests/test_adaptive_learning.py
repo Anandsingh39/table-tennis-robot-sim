@@ -14,6 +14,7 @@ except ImportError:
 
 @unittest.skipIf(torch is None, "PyTorch is unavailable; neural training is not validated")
 class AdaptiveLearningTests(unittest.TestCase):
+    """PyTorch parts of the motion-aware self-play (skipped without torch)."""
     def test_actor_accepts_motion_features_and_initializes_cooperative_mean(self):
         from tt.ppo_policy import ActorCritic, load_policy, save_policy
         lo, hi = np.array([-0.8, 0.8, 0.35, -0.5]), np.array([0.8, 1.2, 1.0, 0.5])
@@ -47,12 +48,15 @@ class AdaptiveLearningTests(unittest.TestCase):
         from tt.selfplay_ppo import League, play
 
         class AlwaysContinue:
+            """Fake game model in which every stroke continues, with a fixed ensemble disagreement of 0.2."""
             obs_lo, obs_hi = torch.full((25,), -10.0), torch.full((25,), 10.0)
 
             def sample(self, obs, act, r):
+                """Outcome 'continue' for every row; the next observation equals the current one."""
                 return torch.zeros(len(obs), dtype=torch.long), obs.clone()
 
             def outcome_probs(self, obs, act, r):
+                """Mean outcome probabilities (always continue) and a constant member spread of 0.2."""
                 return torch.tensor([[1.0, 0.0, 0.0]]).expand(len(obs), -1), torch.full((len(obs), 3), 0.2)
 
         cfg = load_config(REPO / "config" / "selfplay_adaptive.yaml")

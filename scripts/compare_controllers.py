@@ -24,6 +24,9 @@ VARIANTS = ("baseline", "contact", "recovery", "adaptive")
 
 
 def variant_config(cfg, variant):
+    """Copy of cfg with rally.adaptation set for one ablation: baseline, contact (search only), recovery
+    (interruptible recovery only) or adaptive (both).
+    """
     if variant not in VARIANTS:
         raise ValueError(f"Unknown ablation {variant!r}")
     out = deepcopy(cfg)
@@ -36,6 +39,9 @@ def variant_config(cfg, variant):
 
 
 def main(argv=None):
+    """CLI: run the four variants on the same serve seeds and write per-variant evidence plus comparison.json /
+    comparison.md. Returns the exit code.
+    """
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", type=Path, default=REPO / "config" / "rally_adaptive.yaml")
     ap.add_argument("--rallies", type=evaluator.positive_int, default=20)

@@ -93,6 +93,9 @@ def film(results, out: Path, opponent: str, max_seconds: float | None) -> None:
 
 
 def main() -> None:
+    """CLI: play --points points with the trained policy against the cooperative controller or itself, print a score
+    table, optionally render the captioned video.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--points", type=int, default=6)
     ap.add_argument("--policy", type=Path, default=POLICY)

@@ -43,6 +43,9 @@ def drag_rebound(h_drop: float, e: float, k: float) -> float:
 
 
 def vacuum_bounce_times(h: float, e: float, g: float, t_end: float) -> np.ndarray:
+    """Analytic bounce times [s] of a ball dropped from h [m] in vacuum with restitution e and gravity g [m/s²], up
+    to t_end [s].
+    """
     t, v, out = np.sqrt(2 * h / g), np.sqrt(2 * g * h), []
     while t < t_end:
         out.append(t)
@@ -52,9 +55,13 @@ def vacuum_bounce_times(h: float, e: float, g: float, t_end: float) -> np.ndarra
 
 
 def run(sim, aero, contact, duration, pre_step=None, video=None, viewer=False, slowmo=1.0, cfg=None):
+    """Simulate `duration` s with the arm held, the contact model and aerodynamics active; returns the ball log {t
+    [s], p [m], v [m/s]} as arrays.
+    """
     log = {"t": [], "p": [], "v": []}
 
     def control(m, d):
+        """Per-step callback: hold the arm, apply contacts (M3) and drag (M2), log the ball state."""
         sim.hold_arm()
         contact.step(m, d)
         aero.apply(d)
@@ -69,6 +76,9 @@ def run(sim, aero, contact, duration, pre_step=None, video=None, viewer=False, s
 
 
 def drop(cfg, surface: str, drag: bool, **render):
+    """Drop test on the paddle or the table (with or without drag) from checks.drop_height; returns the log, contact
+    height z_c [m], bounce times, rebound heights [m], restitution e, drag k_d and event count.
+    """
     sim = make_sim(cfg)
     ck = cfg["checks"]
     params = AeroParams.from_config(cfg, drag_coefficient=None if drag else 0.0)
@@ -102,6 +112,7 @@ def drop(cfg, surface: str, drag: bool, **render):
 
 
 def tilt_matrix(tilt_deg) -> np.ndarray:
+    """Rotation matrix for paddle tilts [deg] about the world x then y axes."""
     return Rotation.from_euler("xy", tilt_deg, degrees=True).as_matrix()
 
 
@@ -140,9 +151,11 @@ def prescribed_case(cfg, case: dict, rewind: bool | None = None, **render):
     quat = np.roll(Rotation.from_matrix(R).as_quat(), 1)   # scipy (x,y,z,w) -> MuJoCo (w,x,y,z)
 
     def state(m, d):
+        """Surface state of the prescribed (mocap) paddle at the current time."""
         return SurfaceState(center=center(d.time), R=R, v=v_p, w=np.zeros(3))
 
     def move_mocap(m, d):
+        """Move the mocap paddle along its prescribed straight-line motion."""
         d.mocap_pos[ids.prescribed_mocap] = center(d.time)
         d.mocap_quat[ids.prescribed_mocap] = quat
 
@@ -173,6 +186,9 @@ def prescribed_case(cfg, case: dict, rewind: bool | None = None, **render):
 
 
 def main() -> None:
+    """CLI: run every Phase 3 check (drop tests, moving/tilted paddle vs the Section 6 formula, event counts), print
+    pass/fail, save the NPZ log and the plot.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--scenario", default="paddle", help="paddle | table | case<i> (rendered by --video etc.)")
@@ -189,6 +205,7 @@ def main() -> None:
     g = -cfg["physics"]["gravity"][2]
 
     def render_for(name, lookat=None):
+        """Render options for the scenario selected with --scenario (empty dict otherwise)."""
         if args.scenario != name:
             return {}
         rcfg = copy.deepcopy(cfg)
@@ -261,11 +278,13 @@ def main() -> None:
 
 
 def table_surface_lookat(cfg):
+    """Camera look-at point [m] for the table drop video."""
     tc = cfg["table"]
     return [tc["near_edge_x"] + 1.0, 0.3, tc["top_height"] + 0.2]
 
 
 def plot(cfg, pv, pd, td, t_an, cases, path: Path) -> None:
+    """Four-panel Phase 3 figure: paddle and table drops, bounce-time errors, moving/tilted paddle errors."""
     import matplotlib
 
     matplotlib.use("Agg")

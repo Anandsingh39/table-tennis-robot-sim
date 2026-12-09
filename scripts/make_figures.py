@@ -32,6 +32,7 @@ NOISE_CONDS = ["sigma 0 mm", "sigma 1 mm", "sigma 2 mm", "sigma 5 mm", "sigma 10
 
 
 def load_condition(name: str) -> list[dict]:
+    """All saved runs (results/mc/<condition>/seed_*.npz) of one Monte Carlo condition."""
     runs = []
     for f in sorted((MC_DIR / slug(name)).glob("seed_*.npz")):
         with np.load(f, allow_pickle=False) as d:
@@ -40,6 +41,9 @@ def load_condition(name: str) -> list[dict]:
 
 
 def summarise(name: str, runs: list[dict], cfg: dict) -> dict:
+    """Aggregate metrics of one condition: success rate, bounces, apex error [mm], impact RMS [mm], timing [ms],
+    peak torque [%], EKF errors, bounce-detection counts.
+    """
     jc = cfg["juggle"]
     s = jc["transient_bounces"]
     cap = cfg["monte_carlo"]["max_bounces"]
@@ -68,6 +72,7 @@ def summarise(name: str, runs: list[dict], cfg: dict) -> dict:
 
 
 def fig_survival(conds, data, cap, path):
+    """Survival curves: fraction of runs still juggling after k bounces, per condition group."""
     import matplotlib.pyplot as plt
 
     groups = [("noise / latency", [c for c in conds if "e_r" not in c and "C_d" not in c and "PD" not in c]),
@@ -90,6 +95,7 @@ def fig_survival(conds, data, cap, path):
 
 
 def fig_apex_hist(data, cfg, path):
+    """Histogram of the steady-state apex error [mm] for the noise conditions."""
     import matplotlib.pyplot as plt
 
     s = cfg["juggle"]["transient_bounces"]
@@ -107,6 +113,7 @@ def fig_apex_hist(data, cfg, path):
 
 
 def fig_dispersion(data, cfg, path):
+    """Scatter of impact points relative to the juggling centre [mm], one panel per noise level."""
     import matplotlib.pyplot as plt
 
     s = cfg["juggle"]["transient_bounces"]
@@ -127,6 +134,9 @@ def fig_dispersion(data, cfg, path):
 
 
 def fig_vs_sigma(rows, path):
+    """Metrics versus sensor noise σ [mm]: success, apex std, impact RMS, EKF velocity RMSE, prediction error 100 ms
+    before impact.
+    """
     import matplotlib.pyplot as plt
 
     r = {x["condition"]: x for x in rows}
@@ -149,12 +159,14 @@ def fig_vs_sigma(rows, path):
 
 
 def fmt(v, nd=2):
+    """Format a table value (floats to nd decimals, NaN as '–')."""
     if isinstance(v, float):
         return "–" if np.isnan(v) else f"{v:.{nd}f}"
     return str(v)
 
 
 def write_tables(rows, cfg, lit):
+    """Write results/mc_summary.csv, mc_summary.md and the replication table vs the papers."""
     cols = ["condition", "runs", "success_rate", "bounces_mean", "bounces_min", "apex_err_mean_mm", "apex_err_std_mm",
             "apex_abs_p95_mm", "lateral_rms_mm", "lateral_p95_mm", "timing_rms_ms", "peak_tau_pct", "vel_rmse_mm_s",
             "pred_err_100ms_mm", "missed", "false_detections", "failures"]
@@ -214,6 +226,7 @@ def write_tables(rows, cfg, lit):
 
 
 def main() -> None:
+    """CLI: build every Phase 7 figure and table from the saved Monte Carlo runs."""
     import matplotlib
 
     matplotlib.use("Agg")

@@ -45,12 +45,43 @@ included policy is not affected.
 
 | Path | Contents |
 |---|---|
-| `tt/` | the simulation and control modules, one file per block of the architecture: `model.py` (M1 scene/robot), `aero.py` (M2 ball flight), `contact.py` (M3 impulse contact), `sensing.py` (M4 noise + EKF), `predictor.py` (M5), `juggle_law.py` (M6), `kinematics.py` / `planner.py` (M7 IK + quintic), `control.py` (M8 computed torque), `metrics.py` (M9); rally: `mpc.py`, `fk_casadi.py`, `shot.py`, `rally2.py`; self-play: `strategy.py`, `game_model.py`, `selfplay_ppo.py`, `ppo_policy.py` |
-| `scripts/` | every experiment: juggling, Monte Carlo, rallies, self-play collection/training/evaluation, figures, videos |
-| `config/` | all parameters (YAML), each with its source; experiment configs extend `default.yaml` |
-| `trained/` | the trained self-play policy |
+| `tt/` | the simulation and control modules (table below); every module starts with a docstring naming its block and key equations |
+| `scripts/` | one runnable script per experiment (table below); each takes `--config`, most take `--video` / `--snapshot` / `--viewer` |
+| `config/` | all parameters (YAML), each with its source; experiment configs `extends:` `default.yaml` |
+| `trained/` | `flat_selfplay_policy.pt`: the trained self-play PPO policy (no retraining needed) |
 | `tests/` | unit and integration tests (`python -m pytest`) |
 | `results/` | result summaries, figures and videos used in the presentation |
+| `run_demo.py`, `run_demo.bat/.command/.sh` | the one-click demonstration (see Quick start) |
+
+### Modules by architecture block (`tt/`)
+
+| Block | Module(s) | Method |
+|---|---|---|
+| M1 scene / robot | `model.py` | OpenArm v2 MJCF edited with MjSpec: one arm, torque motors, paddle at the flange, ball, table (rail for rallies) |
+| M2 ball flight | `aero.py` | dv/dt = g − k_d‖v‖v + k_m(ω × v) applied through `xfrc_applied` |
+| M3 contact | `contact.py` | impulse law J_n = −m(1+e)u_n + Coulomb friction, impact-time rewind |
+| M4 sensing + estimation | `sensing.py` | 200 Hz position + Gaussian noise; EKF on [p, v]; χ² bounce detection |
+| M5 prediction | `predictor.py` | RK4 rollout to the hitting height / plane (with the table bounce) |
+| M6 hitting law | `juggle_law.py` (juggling), `shot.py` (rally) | n = (v_out − v_in)/‖·‖, v_p·n = (v_out·n + e v_in·n)/(1+e); shooting for rally shots |
+| M7 planning | `kinematics.py`, `planner.py`, `trajectory.py` (juggling); `mpc.py`, `fk_casadi.py`, `feasibility.py` (rally) | IK + quintic; MPC swing (CasADi/IPOPT) |
+| M8 control | `control.py` | computed torque τ = M(q̈_d + K_p e + K_d ė) + h |
+| M9 evaluation | `metrics.py`, `log_utils.py`, `render.py`, `evaluation.py` | metrics from logs, NPZ logs, videos, rally statistics |
+| orchestration | `sim.py` + `juggler.py` (juggling), `rally.py` (one arm), `rally2.py` + `rally_player.py` (two arms), `launcher.py` (serves) | main loops and state machines chaining M2–M8 |
+| RL (extra credit) | `strategy.py`, `game_model.py`, `ppo_policy.py`, `selfplay_ppo.py`, `selfplay_data.py`, `selfplay_protocol.py` | shot strategy, learned game model, PPO league self-play, data and scoring |
+| infrastructure | `config.py` | YAML loading with `extends:` |
+
+### Scripts
+
+| Script | Purpose |
+|---|---|
+| `inspect_model.py`, `view_scene.py` | Phase 0–1: model report; hold the ready pose |
+| `validate_ballistics.py`, `drop_tests.py` | Phase 2–3: ball-flight and contact validation |
+| `workspace_scan.py`, `tracking_test.py` | Phase 4: hit-plane choice; stroke tracking test |
+| `juggle.py`, `monte_carlo.py`, `make_figures.py` | Phase 5–7: juggling runs, Monte Carlo, figures and tables |
+| `rally_feasibility.py`, `rally_return.py`, `two_robot_rally.py`, `compare_controllers.py` | extra credit: feasibility, one-arm return, two-robot rallies, controller ablation |
+| `selfplay_es.py`, `collect_transitions.py`, `train_game_model.py`, `train_selfplay_ppo.py`, `eval_selfplay_ppo.py`, `run_selfplay_rounds.sh` | RL: CEM baseline; data collection, game model, PPO, evaluation, the 3-round pipeline |
+| `play_learned.py` | evaluate / film the trained policy (vs the controller or vs itself) without retraining |
+| `plot_selfplay_training.py`, `make_showreel.py`, `make_rally_video.py` | training curves and presentation videos |
 
 ## Manual setup (development)
 

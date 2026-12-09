@@ -1,5 +1,7 @@
 """Visualization helpers: offscreen MP4/PNG (headless default) and the interactive viewer.
 
+Block: M9 (evaluation) — videos, snapshots and the interactive viewer.
+
 Headless rendering needs MUJOCO_GL=egl (GPU) or osmesa (CPU); the viewer needs a display.
 """
 

@@ -13,6 +13,7 @@ from tt.trajectory import JointTrajectory, Quintic
 
 
 class Plan:
+    """Fake MPC plan: a constant trajectory with the given impact time; usable if converged or best effort."""
     def __init__(self, t, q, qd, hit, success, best=False):
         self.t_hit, self.t_end = hit, hit + 0.35
         self.q = np.vstack([q, q])
@@ -22,6 +23,7 @@ class Plan:
 
     @property
     def usable(self):
+        """As SwingPlan.usable: converged, or a best-effort fallback."""
         return self.success or self.best_effort
 
     def __call__(self, t):
@@ -29,6 +31,7 @@ class Plan:
 
 
 class MPC:
+    """Fake MPC: records every solve and converges only when `accepts(centre, speed)` is true."""
     def __init__(self, accepts=None, best=True):
         self.accepts = accepts or (lambda centre, speed: True)
         self.best = best
@@ -37,6 +40,7 @@ class MPC:
         self.screen = NS(evaluate=lambda *a: dict(score=abs(a[3][0] - 0.44), screened=True))
 
     def solve(self, t, q, qd, hit, centre, normal, speed, velocity, **kwargs):
+        """Record the call and return a Plan (success decided by `accepts`; best effort only when allowed)."""
         self.calls.append(dict(t=t, q=q.copy(), qd=qd.copy(), centre=centre.copy(), speed=speed, **kwargs))
         ok = self.accepts(centre, speed)
         plan = Plan(t, q, qd, hit, ok, self.best and kwargs.get("allow_best_effort", True) and not ok)
@@ -46,22 +50,27 @@ class MPC:
 
 
 class Predictor:
+    """Fake predictor: every query crosses the requested plane 0.3 s from now with a fixed ball state."""
     def __init__(self):
         self.planes = []
 
     def plane_crossing(self, pos, vel, spin, axis, value, direction, table, **kwargs):
+        """Record the queried plane and return the fixed crossing prediction."""
         self.planes.append((value, direction, kwargs))
         return NS(t_rel=0.3, pos=np.array([value, 0.0, 1.0]), vel=np.array([-1.0, 0.0, -1.0]), spin=np.zeros(3))
 
 
 class Shots:
+    """Fake shot law: a vertical paddle normal whose speed grows with |y_c|, honouring z_c and dists."""
     max_tilt = 20.0
     z_target = 0.918
 
     def new_stroke(self):
+        """No state to reset in the fake."""
         pass
 
     def plan(self, pos, vel, y_c=0.0, z_c=None, dists=None, **kwargs):
+        """Return a fixed shot plan for the requested aim (y_c, z_c, bounce distance)."""
         self.z_target = 0.918 if z_c is None else z_c
         return NS(n=np.array([0.0, 0.0, 1.0]), speed=1.0 + abs(y_c), v_paddle=np.array([0.0, 0.0, 1.0]),
                   v_out=np.array([1.0, 0.0, 1.0]), bounce_dist=0.42 if dists is None else dists[0],
@@ -69,6 +78,7 @@ class Shots:
 
 
 def player(adaptive=True, sign=1.0, mpc=None):
+    """A RallyPlayer on rally_adaptive.yaml with the fake predictor, shot law and MPC injected."""
     cfg = load_config(REPO / "config" / "rally_adaptive.yaml")
     cfg["rally"]["adaptation"]["enabled"] = adaptive
     cfg["coop"]["target_y_range"] = [0.0, 0.0]
@@ -78,10 +88,12 @@ def player(adaptive=True, sign=1.0, mpc=None):
 
 
 def tick(p, t=0.0, turn=True):
+    """One planning tick of player p with a fixed incoming ball (its turn, after the bounce)."""
     p.tick(t, np.array([1.0, 0.0, 1.0]), np.array([-1.0, 0.0, -1.0]), np.zeros(3), turn, True)
 
 
 class ControllerTests(unittest.TestCase):
+    """Adaptive controller: extra solves only after a failure, plan adoption, recovery handling."""
     def test_successful_normal_contact_does_not_launch_extra_solves(self):
         p = player()
         tick(p)
@@ -185,6 +197,7 @@ class ControllerTests(unittest.TestCase):
 
 
 class ScreeningTests(unittest.TestCase):
+    """Contact-point screening (tt.feasibility): ranking and rejection rules."""
     def test_local_screen_ranks_reachable_pose_and_rejects_short_lead_time(self):
         fk = NS(pos=lambda q: q, rot=lambda q: np.eye(3),
                 jac_pos=lambda q: np.eye(3), jac_normal=lambda q: np.zeros((3, 3)))

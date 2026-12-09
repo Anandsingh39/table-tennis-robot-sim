@@ -1,5 +1,7 @@
 """Self-play v2 policy: actor-critic network for the shot strategy (PyTorch).
 
+Block: extra credit, RL — the policy network (actor-critic) and its loader for the full simulator.
+
 Actor: o (7 legacy or 25 motion-aware features) -> MLP -> Beta(alpha, beta) per action dimension, u in (0, 1)^4,
 action = lo + (hi - lo) u with the 4 actions (y_c, z_c, d_b, rail recovery target) in the hitter's frame. A Beta
 keeps every sampled action inside its physical range. Critic: o -> V(o), the expected point result (+1 win, -1 loss).

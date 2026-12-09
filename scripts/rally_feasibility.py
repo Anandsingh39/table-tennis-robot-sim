@@ -46,6 +46,9 @@ def fly(p, pos, vel, dt, t_max, table=None, stop=None):
 
 
 def required_shots(cfg):
+    """E0 table: for each candidate flight time, the outgoing velocity, incoming ball state, paddle tilt and normal
+    speed a cooperative rally shot needs.
+    """
     rc = cfg["rally_feasibility"]
     p = AeroParams.from_config(cfg)
     tc, r, dt = cfg["table"], cfg["ball"]["radius"], rc["dt"]
@@ -56,6 +59,7 @@ def required_shots(cfg):
     rows = []
     for T in rc["flight_times"]:
         def shoot(start, land):
+            """Launch velocity [m/s] from `start` that lands at `land` after T s (least squares on the drag model)."""
             return least_squares(lambda v: fly(p, start, v, dt, T)[:3] - np.r_[land, H + r],
                                  np.r_[(land - start[:2]) / T, 3.0]).x
         v_out = shoot(hit, np.array([x0 + 0.75 * L, 0.0]))
@@ -96,6 +100,9 @@ def _reach_job(args):
 
 
 def rally_stroke(cfg):
+    """Run the Phase 4 tracking test with a rally-like stroke; returns (result, peak |q̇| per joint [rad/s], peak
+    torque fraction per joint before and after the impact).
+    """
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from tracking_test import run_stroke
 
@@ -111,6 +118,7 @@ def rally_stroke(cfg):
 
 
 def main() -> None:
+    """CLI: write results/e0_feasibility.md (required paddle states vs joint speed/torque limits)."""
     cfg = load_config()
     rc = cfg["rally_feasibility"]
     rated, vmax = np.asarray(cfg["robot"]["joint_speed_rated"]), np.asarray(cfg["robot"]["joint_speed_max"])

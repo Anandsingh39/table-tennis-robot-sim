@@ -20,7 +20,9 @@ from compare_controllers import variant_config
 
 
 class ObservationTests(unittest.TestCase):
+    """Motion-aware (25-feature) observations: content, order and validation."""
     def setUp(self):
+        """A prediction and a context with known values for the feature checks."""
         self.cfg = load_config(REPO / "config" / "selfplay_adaptive.yaml")
         self.pred = NS(t_rel=0.3, pos=np.array([0.4, 0.1, 0.95]), vel=np.array([-3.0, 0.2, -1.0]))
         self.ctx = dict(own_rail=0.1, opp_rail=-0.2, own_q_normalized=np.arange(7) / 10,
@@ -94,6 +96,7 @@ class ObservationTests(unittest.TestCase):
 
 
 class ComparisonTests(unittest.TestCase):
+    """Match scoring: errors and time limits are not draws; fair paired comparisons."""
     def test_runtime_errors_and_time_limits_are_not_game_draws(self):
         records = [dict(winner="A", fault="missed", hits=3), dict(winner="A", fault="missed", hits=2),
                    dict(winner=None, fault="max hits", hits=4), dict(winner=None, fault="error: worker", hits=0),

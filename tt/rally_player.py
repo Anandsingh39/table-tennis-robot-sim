@@ -1,4 +1,7 @@
-"""Rally planning state machine; physics services are injected for independent testing."""
+"""Rally planning state machine; physics services are injected for independent testing.
+
+Block: M5–M7 (rally) — one robot's predict / shot-choice / MPC-swing / recovery state machine.
+"""
 
 from __future__ import annotations
 

@@ -55,6 +55,7 @@ TITLE_S, END_S = 4.0, 6.0
 
 
 def flat_config(cam: dict | None) -> dict:
+    """The flat-rally config with the render camera replaced by `cam` (None = keep the config's)."""
     cfg = copy.deepcopy(load_config(CONFIG))
     if cam:
         cfg["render"].update(cam)
@@ -71,6 +72,7 @@ def simulate(job):
 
 
 def check(seeds, hits, workers):
+    """Simulate candidate seeds without rendering and print how many shots each rally reaches."""
     with ProcessPoolExecutor(workers) as ex:
         for seed, n, fault, _ in ex.map(simulate, [(s, hits, None, None, 1.0) for s in seeds]):
             print(f"seed {seed}: {n} shots, ended by {fault}", flush=True)
@@ -94,6 +96,9 @@ def render(seed, hits, workers):
 
 
 def compose():
+    """Assemble results/rally_long.mp4 from the rendered clips: title card, main rally cut between views with a shot
+    counter, slow-motion replay, statistics card.
+    """
     meta = {v: json.loads((CLIPS / f"{v}.json").read_text()) for v in (*VIEWS, "replay")}
     main = meta["broadcast"]
     hit_t = np.array([h[0] for h in main["hits"]])
@@ -146,6 +151,7 @@ def compose():
 
 
 def main() -> None:
+    """CLI: --check seeds, or render the chosen seed from every camera and compose the video."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", type=int, nargs="+", metavar="SEED", help="simulate these seeds without rendering")
     ap.add_argument("--seed", type=int, default=0)

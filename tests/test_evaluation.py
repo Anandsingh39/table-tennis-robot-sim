@@ -25,6 +25,7 @@ SPEC.loader.exec_module(evaluator)
 
 
 def trial(seed=0, hits=0, fault="missed", **extra):
+    """A minimal rally-trial record with neutral statistics; keyword arguments override fields."""
     result = dict(seed=seed, hits=hits, fault=fault, by="A", error=None, wall=2.0, sim_time=1.0,
                   bounce_dists=[], hit_z=[], hit_y=[], tilts=[], speeds=[], solve_times=[], planning_times=[],
                   solve_log=[], peak_tau=[0.2] * 7, joint_margins=[0.1] * 7, saturated=False)
@@ -33,6 +34,7 @@ def trial(seed=0, hits=0, fault="missed", **extra):
 
 
 class StatisticsTests(unittest.TestCase):
+    """Rally statistics: empty / failed trials, confidence intervals, strict JSON."""
     def test_zero_hits_has_missing_metrics_instead_of_nan_or_reduction_error(self):
         result = summarize_rallies([trial()], 4, 3, 0.02, 0.01)
         self.assertEqual(result["observed_hits"]["mean"], 0)
@@ -95,6 +97,7 @@ class StatisticsTests(unittest.TestCase):
 
 
 class ConfigurationAndMetricsTests(unittest.TestCase):
+    """Config inheritance and juggling-metric bookkeeping without physics."""
     def test_relative_inheritance_and_independent_loads(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -154,6 +157,7 @@ class ConfigurationAndMetricsTests(unittest.TestCase):
 
 
 class WorkerAndCommandTests(unittest.TestCase):
+    """Launcher (run_demo.py) and rally worker behaviour, with physics mocked out."""
     def test_launcher_explains_missing_dependencies(self):
         error = io.StringIO()
         with patch.object(run_demo, "find_spec", return_value=None), redirect_stderr(error):

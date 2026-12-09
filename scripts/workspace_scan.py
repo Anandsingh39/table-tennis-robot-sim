@@ -30,6 +30,9 @@ from tt.model import build_model  # noqa: E402
 
 
 def evaluate(m, ids, cfg, c, q_seed, d):
+    """Feasibility of hit centre c: IK for the nominal and ±max_tilt normals and the ready pose; returns dict(q,
+    manipulability w, joint-limit margin [rad], ball-column clearance, ...) or None if any target is unreachable.
+    """
     ws = cfg["workspace_scan"]
     # nominal paddle normal: vertical (juggling) or tilted toward +x about y (rally); variations of
     # ±max_tilt are applied about the world x and y axes on top of it
@@ -57,6 +60,7 @@ def evaluate(m, ids, cfg, c, q_seed, d):
 
 
 def main() -> None:
+    """CLI: scan a grid of hit centres, pick the best one, save the map and print the result."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--plot", type=Path, default=RESULTS / "phase4_workspace.png")
@@ -98,6 +102,7 @@ def main() -> None:
 
 
 def plot(xs, zs, W, feas, c, cfg, path: Path) -> None:
+    """Map of manipulability over the scanned (x, z) grid with infeasible cells greyed and the choice marked."""
     import matplotlib
 
     matplotlib.use("Agg")

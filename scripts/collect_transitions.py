@@ -38,6 +38,10 @@ OUT = RESULTS / "selfplay_gpu"
 
 
 def point(args):
+    """Worker: play one full-simulator point with two exploration policies drawn from collect.mix (plus the PPO
+    policy if given). args = (config or path, seed, hit cap, policy path). Returns (seed, policy names,
+    transitions, fault or 'error: ...', wall time [s]).
+    """
     cfg_path, seed, max_hits, policy_path = args
     from tt.selfplay_data import point_transitions
     from tt.strategy import make_policy, play_point
@@ -68,6 +72,9 @@ def point(args):
 
 
 def main() -> None:
+    """CLI: collect --points full-simulator points in shards of collect.shard_points under
+    results/selfplay_gpu/<tag>/ (resumable; refuses shards of another controller).
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=CFG)
     ap.add_argument("--points", type=int, required=True)

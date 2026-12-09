@@ -1,5 +1,7 @@
 """Self-play v2: learned model of the rally game at the stroke level (PyTorch, runs on GPU or CPU).
 
+Block: extra credit, RL — the learned environment model the PPO agent trains in.
+
 Trained on real transitions from the full MuJoCo + MPC rally (tt.selfplay_data). Input per stroke:
     x = (observation o [7], action [4] scaled to [-1, 1], receiver's rail recovery target [1])
 Output per ensemble member:

@@ -17,6 +17,7 @@ I_SHELL = 2 / 3 * M * R ** 2
 
 @pytest.fixture(scope="module")
 def cfg():
+    """Default configuration (pytest fixture)."""
     return load_config()
 
 

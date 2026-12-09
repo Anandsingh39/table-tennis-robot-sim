@@ -16,6 +16,10 @@ Constraints:
     every node:        joint limits (minus a margin), |q̇| <= speed limits, |a| <= acceleration limits
 Cost:  Σ_k h_k (w_a ‖a_k‖² + w_v ‖q̇_k‖²)  ([4] eq. 3a, as a time integral)  +  w_end ‖q_N - q_ready‖²
        (finish near the ready pose, or an explicit strategy recovery target).
+Weights and horizon (config/rally.yaml, mpc): w_a = w_acc = 1, w_v = w_vel = 5, w_end = 1; N1 = n_pre = 20,
+N2 = n_post = 10 over T_ft = follow_through_time = 0.35 s; IPOPT max_iter 300, tol 1e-6; re-solved every
+period = 0.02 s (50 Hz) until freeze_time = 0.03 s before the impact. (selfplay.yaml pins w_vel = 0 for the
+published CEM results; selfplay_ppo.yaml and later use w_vel = 5.)
 Best effort (mpc.best_effort, our addition, not in [4]): if the impact problem has no solution (e.g. the ball is out
 of reach), a second problem with the impact conditions as exact L1 penalties (slack variables s >= |residual|) is
 solved: it returns the swing that comes closest. SwingPlan.success stays False for it; .best_effort is True.
@@ -192,16 +196,17 @@ class SwingMPC:
         opti.subject_to(Q[:, 0] == P["x0"][:nq])
         opti.subject_to(QD[:, 0] == P["x0"][nq:])
 
+        # Impact node N1 (time t_hit): paddle centre, normal and velocity from the symbolic forward kinematics.
         q_i, qd_i = Q[:, N1], QD[:, N1]
         n_i = fk.rot(q_i)[:, 2]
         r_p = fk.pos(q_i) - P["c"]                                         # (3,)  paddle centre error
         v_i = fk.vel(q_i, qd_i)
         r_v = v_i - P["v"] if self.full_velocity else ca.dot(P["n"], v_i) - P["s"]   # (3,) or (1,)
         if mode == "equality":
-            opti.subject_to(r_p == 0)
-            opti.subject_to(P["t"] @ n_i == 0)
-            opti.subject_to(ca.dot(P["n"], n_i) >= np.cos(np.deg2rad(mc["normal_tol_deg"])))
-            opti.subject_to(r_v == 0)
+            opti.subject_to(r_p == 0)                                     # paddle centre exactly at c*
+            opti.subject_to(P["t"] @ n_i == 0)                            # n ⟂ both tangents of n*  =>  n ∥ n*
+            opti.subject_to(ca.dot(P["n"], n_i) >= np.cos(np.deg2rad(mc["normal_tol_deg"])))   # ... and not -n*
+            opti.subject_to(r_v == 0)                                     # normal speed n*·v = s* (or full v)
         elif mode == "tolerance":                                         # [4] eq. 3g-3i
             # scaled to ‖r‖²/ε² <= 1: unscaled (ε² ~ 1e-6) IPOPT's feasibility tolerance would loosen ε by ~0.5%
             eps_n = 2 * np.sin(np.deg2rad(mc["tol_normal_deg"]) / 2)      # chord length of the angle tolerance
@@ -216,13 +221,14 @@ class SwingMPC:
                 opti.subject_to(-s <= r)
                 cost += w * ca.sum1(s)
             opti.subject_to(ca.dot(P["n"], n_i) >= 0)                     # tangent residuals alone allow -n*
-        opti.subject_to(QD[:, N] == 0)
+        opti.subject_to(QD[:, N] == 0)                                    # at rest after the follow-through
+        # path limits at every node: joint range (minus margin), rated speeds, torque-derived accelerations
         for k in range(N + 1):
             opti.subject_to(opti.bounded(self.q_lo, Q[:, k], self.q_hi))
             opti.subject_to(opti.bounded(-self.qd_max, QD[:, k], self.qd_max))
         for k in range(N):
             opti.subject_to(opti.bounded(-self.a_max, A[:, k], self.a_max))
-        cost += mc["w_end"] * ca.sumsqr(Q[:, N] - P["recovery"])
+        cost += mc["w_end"] * ca.sumsqr(Q[:, N] - P["recovery"])          # finish near the ready / recovery pose
         opti.minimize(cost)
         opti.solver("ipopt", {"print_time": False, "ipopt.print_level": 0, "ipopt.sb": "yes",
                               "ipopt.max_iter": mc["max_iter"], "ipopt.tol": mc["tol"],

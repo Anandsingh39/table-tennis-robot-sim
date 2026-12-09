@@ -16,6 +16,7 @@ from tt.sim import make_sim
 
 @pytest.fixture(scope="module")
 def cfg():
+    """Rally configuration config/rally.yaml (pytest fixture)."""
     return load_config(RALLY_CONFIG)
 
 
@@ -138,6 +139,7 @@ def test_mpc_best_effort_off_keeps_failure(cfg):
 def test_mpc_velocity_cost_lowers_joint_speeds(cfg):
     """[4] eq. 3a: adding w_v |q̇|² lowers the integrated squared joint speed of the same swing."""
     def speed_integral(w_v):
+        """∫‖q̇‖² dt of the planned swing for velocity weight w_v (asserts that the solve converged)."""
         sim, mpc = _swing_case(cfg, w_vel=w_v, best_effort=False)
         plan = mpc.solve(0.0, sim.q_ready, np.zeros(7), 0.35, C_OK, N_OK, 1.8)
         assert plan.success

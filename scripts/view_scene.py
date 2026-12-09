@@ -31,6 +31,7 @@ from tt.sim import make_sim  # noqa: E402
 
 
 def setup(cfg: dict):
+    """Build the scene, place the ball above the paddle; returns (model, data, ids, ready pose)."""
     sim = make_sim(cfg)
     m, d, ids = sim.m, sim.d, sim.ids
     d.qpos[ids.ball_qpos:ids.ball_qpos + 3] = sim.p_ready + [0, 0, cfg["ball"]["init_offset_above_paddle"]]
@@ -39,6 +40,9 @@ def setup(cfg: dict):
 
 
 def run_hold(cfg: dict, duration: float, video=None, viewer=False, drop_ball=False):
+    """Hold the ready pose with gravity compensation + PD for `duration` s; returns (model, data, ids, ready pose,
+    initial paddle position p0 [m], normal n0, logged arrays).
+    """
     m, d, ids, q_ready = setup(cfg)
     kp = np.array(cfg["control"]["hold_kp"])
     kd = np.array(cfg["control"]["hold_kd"])
@@ -47,11 +51,13 @@ def run_hold(cfg: dict, duration: float, video=None, viewer=False, drop_ball=Fal
     log = Logger()
 
     def park_ball(m, d):
+        """Keep the ball parked above the paddle (no contact) unless --drop-ball."""
         d.qpos[ids.ball_qpos:ids.ball_qpos + 7] = ball_q0
         d.qvel[ids.ball_dof:ids.ball_dof + 6] = 0.0
 
     def control(m, d):
         # Between mj_step1 and mj_step2: kinematics, qfrc_bias and d.time all refer to the same state.
+        """Per-step callback: gravity-compensated PD torque and logging."""
         d.ctrl[ids.arm_act] = gravity_comp_pd(m, d, ids, q_ready, kp, kd)
         p, n = paddle_pose(m, d, ids)
         log.log(t=d.time, q=d.qpos[ids.arm_qpos], qd=d.qvel[ids.arm_dof], tau=d.ctrl[ids.arm_act],
@@ -63,6 +69,7 @@ def run_hold(cfg: dict, duration: float, video=None, viewer=False, drop_ball=Fal
 
 
 def gravity_usage(m, ids, q):
+    """Gravity torques [N·m] at pose q (to compare with the motor limits)."""
     d = mujoco.MjData(m)
     d.qpos[ids.arm_qpos] = q
     mujoco.mj_forward(m, d)
@@ -70,6 +77,7 @@ def gravity_usage(m, ids, q):
 
 
 def plot(logs: dict, ids, p0, q_ready, path: Path) -> None:
+    """Phase 1 figure: paddle drift [mm], joint errors and torques during the hold."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -94,6 +102,7 @@ def plot(logs: dict, ids, p0, q_ready, path: Path) -> None:
 
 
 def main() -> None:
+    """CLI: Phase 1 check (hold the ready pose, drift < 1 mm), with optional video, snapshot or viewer."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=None)
     ap.add_argument("--duration", type=float, default=None, help="default: checks.hold_duration")

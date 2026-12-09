@@ -1,4 +1,7 @@
-"""Controller/data compatibility and full-simulation match scoring, without torch or MuJoCo."""
+"""Controller/data compatibility and full-simulation match scoring, without torch or MuJoCo.
+
+Block: extra credit, RL / M9 — data-compatibility signature and match scoring.
+"""
 
 from __future__ import annotations
 

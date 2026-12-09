@@ -162,13 +162,15 @@ class BallEKF:
 
     def _is_bounce(self, m: Measurement, y: np.ndarray, nis: float) -> bool:
         """Bounce test: large upward innovation near the impact height, at a time the robot is actually hitting."""
-        if y[2] <= 0 or min(self.x[2], m.z[2]) >= self.gate_z:
+        if y[2] <= 0 or min(self.x[2], m.z[2]) >= self.gate_z:      # a hit pushes the ball UP, near impact height
             return False
-        if self.bounces and m.t - self.bounces[-1] < self.debounce:
+        if self.bounces and m.t - self.bounces[-1] < self.debounce:   # at most one detection per stroke
             return False
         exp = self.expected_bounce() if self.expected_bounce else None
         if exp is not None and m.t < exp[0] - self.time_margin:   # the paddle is not there yet: an outlier, not a hit
             return False
+        # NIS = yᵀ S⁻¹ y is χ²(3)-distributed while the flight model holds; above the 99.9% quantile (16.27) the
+        # measurement is incompatible with free flight: the ball was hit.
         return nis > self.nis_threshold
 
     def state_at(self, t: float) -> tuple[np.ndarray, np.ndarray]:

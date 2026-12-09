@@ -41,6 +41,7 @@ plt.rcParams.update({"font.size": 10, "axes.edgecolor": MUTED, "axes.labelcolor"
 
 
 def ppo_history(name: str, r: int, s: int) -> list[dict]:
+    """Per-iteration training log (history.json) of one PPO run: round r, seed s."""
     return json.loads((OUT / f"ppo_{name}_r{r}_s{s}" / "history.json").read_text())
 
 
@@ -77,6 +78,9 @@ def spaced(values, gap: float) -> list[float]:
 
 
 def fig_reward(name: str, out: Path) -> None:
+    """ppo_reward.png: mean point reward P(win) − P(loss) in the game model and rally length vs iteration, per round
+    (kept seed).
+    """
     fig, axes = plt.subplots(2, len(ROUNDS), figsize=(12, 6.2), sharex=True, sharey="row")
     for j, r in enumerate(ROUNDS):
         s = best_seed(name, r)
@@ -108,6 +112,7 @@ def fig_reward(name: str, out: Path) -> None:
 
 
 def fig_losses(name: str, out: Path) -> None:
+    """ppo_losses.png: policy loss, value loss, entropy and clip fraction per round and seed."""
     keys = (("pg_loss", "policy loss"), ("v_loss", "value loss"), ("entropy", "policy entropy"),
             ("clip_frac", "clip fraction"))
     fig, axes = plt.subplots(len(keys), len(ROUNDS), figsize=(12, 9), sharex=True, sharey="row")
@@ -133,6 +138,7 @@ def fig_losses(name: str, out: Path) -> None:
 
 
 def fig_full_mujoco(name: str, out: Path) -> None:
+    """full_mujoco.png: full-simulator checkpoint score per round and seed (max 1, even 0.5)."""
     fig, axes = plt.subplots(1, len(ROUNDS), figsize=(12, 3.6), sharey=True)
     for j, r in enumerate(ROUNDS):
         best = best_seed(name, r)
@@ -155,6 +161,7 @@ def fig_full_mujoco(name: str, out: Path) -> None:
 
 
 def fig_game_model(name: str, out: Path) -> None:
+    """game_model.png: held-out outcome cross-entropy and next-state NLL per epoch and round."""
     keys = (("val_ce", "outcome cross-entropy"), ("val_nll", "next-state negative log-likelihood"))
     fig, axes = plt.subplots(1, len(keys), figsize=(11, 3.6))
     for r, color in zip(ROUNDS, C):
@@ -176,6 +183,7 @@ def fig_game_model(name: str, out: Path) -> None:
 
 
 def main() -> None:
+    """CLI: draw all four figures for one run name into results/selfplay_gpu/<name>/plots/."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--name", default="flat", help="run name given to run_selfplay_rounds.sh")
     args = ap.parse_args()

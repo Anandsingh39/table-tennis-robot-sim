@@ -78,6 +78,10 @@ def match(ex, cfg_path, spec_x, spec_y, n_points, seed0, max_hits):
 
 
 def train(ex, cfg, cfg_path):
+    """Cross-entropy method on the linear shot policy: each generation samples candidates around the mean, scores
+    them in full-simulator points against the current mean, refits mean/std to the elite. Returns the final
+    parameters and the history.
+    """
     from tt.strategy import N_ACT, N_OBS, cooperative_theta
 
     sp = cfg["selfplay"]
@@ -117,6 +121,9 @@ def train(ex, cfg, cfg_path):
 
 
 def evaluate(ex, cfg, cfg_path, theta, video=None, tag="rl"):
+    """Head-to-head matches (RL vs cooperative / random, cooperative baseline) in the full simulator; writes the
+    summary and optional video.
+    """
     from tt.strategy import cooperative_theta
 
     sp = cfg["selfplay"]
@@ -161,6 +168,7 @@ def evaluate(ex, cfg, cfg_path, theta, video=None, tag="rl"):
 
 
 def plot(hist, path):
+    """Training curves of the CEM run: population and elite fitness, parameter std."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -182,6 +190,7 @@ def plot(hist, path):
 
 
 def main() -> None:
+    """CLI: train (or --eval-only) the CEM shot strategy and evaluate it."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, default=CFG)
     ap.add_argument("--eval-only", action="store_true")

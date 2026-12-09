@@ -2,4 +2,4 @@
 extends: rally_rail.yaml
 rally:
   adaptation:
-    enabled: true
+    enabled: true                   # [design] switch the adaptive controller on (all settings: rally.yaml adaptation)

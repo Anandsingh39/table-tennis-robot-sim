@@ -1,5 +1,7 @@
 """Self-play v2: PPO with a league of opponents in the learned game model, batched on the GPU.
 
+Block: extra credit, RL — PPO training loop with league self-play inside the game model.
+
 Game (one point per environment, thousands in parallel): robot A decides first (it receives the serve; serve states
 are drawn from the recorded data). At each stroke the decider picks an action; the game model (tt.game_model, random
 ensemble member per stroke) samples the outcome:
@@ -75,8 +77,8 @@ class League:
     def sample_kinds(self, n: int, mix: dict, rng: np.random.Generator) -> np.ndarray:
         """Opponent kind per environment: 'self', 'past' (uniform over snapshots; 'self' if none yet), fixed baselines."""
         keys = list(mix)
-        p = np.array([mix[k] for k in keys], float)
-        pick = rng.choice(len(keys), n, p=p / p.sum())
+        p = np.array([mix[k] for k in keys], float)                     # ppo.league weights (a weight of 0 = never)
+        pick = rng.choice(len(keys), n, p=p / p.sum())                  # one opponent kind per parallel game
         kinds = np.array([keys[i] for i in pick], dtype=object)
         past = kinds == "past"
         if past.any():
@@ -157,6 +159,9 @@ def play(model: GameModel, league: League, learner_kind: str, opp_kinds: np.ndar
         ia = active.nonzero().squeeze(-1)
         outcome, nxt = model.sample(obs[ia], act[ia], r[ia])
         if bool(lm.any()):
+            # Uncertainty penalty: ps = std of the outcome probabilities across the ensemble members. Where the
+            # members disagree the model is extrapolating, so the learner pays weight * mean(std) per decision
+            # (subtracted from its GAE target below) and is steered away from shots the data do not cover.
             pm, ps = model.outcome_probs(obs[lm], act[lm], r[lm])
             spread.append(float(ps[:, 1].mean()))
             B_cost[t, lm] = uncertainty_weight * ps.mean(-1)
