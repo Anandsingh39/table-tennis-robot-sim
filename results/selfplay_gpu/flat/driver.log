@@ -1,0 +1,18 @@
+bash: /home/anandchauhan/anaconda3/lib/libtinfo.so.6: no version information available (required by bash)
+[2026-11-28 12:44:34] round 1: collect 2200 points (policy in mix: none)
+[2026-11-28 19:11:50] round 1: fit game model on data rounds 1..1
+[2026-11-28 19:11:57] round 1: PPO seeds 0 1 2 in parallel
+round 1 seed scores {'0': 0.9166666666666666, '1': 0.9499999999999998, '2': 0.8833333333333333} -> seed 1
+[2026-11-28 23:23:24] round 1: best policy results/selfplay_gpu/ppo_flat_r1_s1/policy_best.pt
+[2026-11-28 23:23:24] round 2: collect 1540 points (policy in mix: results/selfplay_gpu/ppo_flat_r1_s1/policy_best.pt)
+[2026-11-29 05:13:12] round 2: fit game model on data rounds 1..2
+[2026-11-29 05:13:24] round 2: PPO seeds 0 1 2 in parallel
+round 2 seed scores {'0': 0.9666666666666667, '1': 0.9666666666666667, '2': 1.0} -> seed 2
+[2026-11-29 11:57:43] round 2: best policy results/selfplay_gpu/ppo_flat_r2_s2/policy_best.pt
+[2026-11-29 11:57:43] round 3: collect 1540 points (policy in mix: results/selfplay_gpu/ppo_flat_r2_s2/policy_best.pt)
+[2026-11-29 19:13:58] round 3: fit game model on data rounds 1..3
+[2026-11-29 19:14:12] round 3: PPO seeds 0 1 2 in parallel
+round 3 seed scores {'0': 0.9, '1': 0.9666666666666667, '2': 0.9666666666666667} -> seed 1
+[2026-11-30 01:41:09] round 3: best policy results/selfplay_gpu/ppo_flat_r3_s1/policy_best.pt
+[2026-11-30 01:41:09] final held-out evaluation: 200 points per opponent
+[2026-11-30 06:36:40] done

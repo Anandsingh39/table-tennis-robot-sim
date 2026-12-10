@@ -8,7 +8,8 @@ Sensor (the "clearly specified measurement noise"):
 Estimator: extended Kalman filter on x = [p, v] with the nominal flight model (gravity + drag):
   predict  x <- RK4 flight over dt,  P <- F P F^T + Q
            F = [[I, I dt], [0, I + J_a dt]],  J_a = d(-k|v|v)/dv = -k (|v| I + v v^T / |v|)
-           Q = q^2 [[dt^3/3 I, dt^2/2 I], [dt^2/2 I, dt I]]  (white acceleration noise, unmodelled aero)
+           Q = q^2 [[dt^3/3 I, dt^2/2 I], [dt^2/2 I, dt I]]  (white acceleration noise, unmodelled aero;
+           q = intensity in m s^-3/2, so that the position block q^2 dt^3/3 is in m^2)
   update   H = [I 0], R = sigma^2 I  (standard KF equations; Joseph form for P)
 The filter state lives at the time of the latest measurement it has processed; state_at(t)
 propagates it (mean only) to the current time, which is how latency is handled.

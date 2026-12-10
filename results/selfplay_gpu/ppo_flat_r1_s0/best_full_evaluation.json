@@ -1,0 +1,6 @@
+{
+  "controller_signature": "fbf105d128f62715a8e0c9e67f2a152b2c0a0b9033317d680b304eace2e1accf",
+  "iteration": 2000,
+  "report": "/home/anandchauhan/Documents/CourseProjects/results/selfplay_gpu/ppo_flat_r1_s0/full_evaluation/selfplay_ppo_checkpoint_002000_eval.json",
+  "score": 0.9166666666666666
+}

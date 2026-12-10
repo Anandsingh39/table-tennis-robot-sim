@@ -83,6 +83,22 @@ included policy is not affected.
 | `play_learned.py` | evaluate / film the trained policy (vs the controller or vs itself) without retraining |
 | `plot_selfplay_training.py`, `make_showreel.py`, `make_rally_video.py` | training curves and presentation videos |
 
+## Results: where each reported number lives
+
+| Result | Evidence in this repository |
+|---|---|
+| Juggling Monte Carlo (15 conditions × 50 seeds, all reach 200 bounces; apex error −0.85 ± 1.05 mm at σ = 2 mm) | [results/mc_summary.md](results/mc_summary.md), figures `results/mc_*.png`, comparison with the papers in [results/replication_table.md](results/replication_table.md) |
+| MPC single-arm return (100/100 balls, landing RMS 6.8 mm) | [results/e1_summary.md](results/e1_summary.md), [results/mpc_formulation.md](results/mpc_formulation.md) |
+| Two-robot MPC rallies: lob, rail and flat drives (flat: 20/20 rallies at the 30-hit cap, 12,822 / 12,858 solves converged, median 27 ms) | [results/e2_summary.md](results/e2_summary.md), [results/e2_rail_summary.md](results/e2_rail_summary.md), [results/e2_flat_summary.md](results/e2_flat_summary.md), video [results/e2_flat_rally.mp4](results/e2_flat_rally.mp4) |
+| Long flat-drive rally (seed 3: 140 shots, ended only by the 140-shot cap) | [results/rally_long.mp4](results/rally_long.mp4), hit times and end reason in [results/rally_long_clips/broadcast.json](results/rally_long_clips/broadcast.json) (one file per camera) |
+| RL final test (200 held-out points per opponent; vs cooperative 159 W / 0 L / 41 D) | [results/selfplay_ppo_flat_final_summary.md](results/selfplay_ppo_flat_final_summary.md), full log [results/selfplay_gpu/flat/final_eval.log](results/selfplay_gpu/flat/final_eval.log); evaluated policy = [trained/flat_selfplay_policy.pt](trained/flat_selfplay_policy.pt) (byte-identical to `ppo_flat_r3_s1/policy_best.pt`) |
+| RL training pipeline (2200 + 1540 + 1540 = 5,280 points, 8-member ensemble, 3 seeds × 4,000 PPO iterations per round, seed selection) | [results/selfplay_gpu/flat/driver.log](results/selfplay_gpu/flat/driver.log), `results/selfplay_gpu/flat/collect_r*.log`, `results/selfplay_gpu/game_model_flat_r*.md`, `results/selfplay_gpu/ppo_flat_r*_s*/best_full_evaluation.json` |
+| RL training curves (in-model reward vs cooperative 0 → ~+0.75; rally length 30 → ~5 strokes) | [results/selfplay_gpu/flat/plots/ppo_reward.png](results/selfplay_gpu/flat/plots/ppo_reward.png), plus `ppo_losses.png`, `full_mujoco.png`, `game_model.png` in the same folder (drawn by `scripts/plot_selfplay_training.py`) |
+| Earlier CEM shot-strategy add-on | [results/rl_summary.md](results/rl_summary.md), [results/rl_training.png](results/rl_training.png) (CEM curves, not the PPO run) |
+
+Raw data (transition shards, game-model checkpoints, the 111 MB per-point evaluation JSON) stay local; every
+summary above was generated from them by the scripts listed under "Scripts".
+
 ## Manual setup (development)
 
 Use Python 3.10 or newer in a virtual environment:

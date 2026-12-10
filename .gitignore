@@ -45,3 +45,22 @@ MUJOCO_LOG.TXT
 !results/mpc_formulation.md
 !results/rl_best_effort_point.mp4
 .venv-demo/
+# --- evidence for the reported RL and rally numbers (small text/figures/videos only; no shards, checkpoints or raw JSON) ---
+!results/selfplay_ppo_flat_final_summary.md
+!results/selfplay_gpu/
+results/selfplay_gpu/*
+!results/selfplay_gpu/flat/
+results/selfplay_gpu/flat/*
+!results/selfplay_gpu/flat/driver.log
+!results/selfplay_gpu/flat/final_eval.log
+!results/selfplay_gpu/flat/collect_r*.log
+!results/selfplay_gpu/flat/model_r*.log
+!results/selfplay_gpu/flat/plots/
+!results/selfplay_gpu/ppo_flat_r*_s*/
+results/selfplay_gpu/ppo_flat_r*_s*/*
+!results/selfplay_gpu/ppo_flat_r*_s*/best_full_evaluation.json
+!results/selfplay_gpu/game_model_flat_r*.md
+!results/rally_long.mp4
+!results/rally_long_clips/
+results/rally_long_clips/*
+!results/rally_long_clips/*.json
